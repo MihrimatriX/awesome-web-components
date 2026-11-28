@@ -1,60 +1,188 @@
 # Awesome Components
 
-Canvas, CSS ve Three.js ile yapılmış 18 animasyonlu React bileşeni. Hepsi eski
-HTML/CSS/JS denemelerinden taşındı.
+Canvas, CSS ve Three.js ile yapılmış 18 animasyonlu React bileşeni. Hepsi
+responsive, TypeScript tipli, SSR (Next.js App Router) uyumlu ve CSS import
+etmeden çalışır.
 
 Canlı demo: https://mihrimatrix.github.io/awesome-web-components/
 
-Demo sayfasında bir bileşen seçip prop'larını değiştirebilir, o ayarlarla
-kullanım kodunu kopyalayabilirsiniz.
+Demo sayfasında bir bileşen seçip prop'larını canlı değiştirebilir, telefon /
+tablet genişliğinde ve farklı en-boy oranlarında deneyebilir, o ayarlarla
+kullanım kodunu kopyalayabilirsin.
 
-## Kendi projende kullanmak
-
-Bu bir npm paketi değil. `src/components/` klasörünü projene kopyala; React ve
-Three.js kurulu olmalı:
+## Kurulum
 
 ```bash
-npm install react react-dom three
+npm install awesome-web-components react react-dom three
 ```
 
-```jsx
-import { RainScreen } from "./components";
+```tsx
+import { RainScreen } from "awesome-web-components";
 
-export function Demo() {
-  return <RainScreen height={420} density={1.15} speed={0.9} showCity />;
+export function Hero() {
+  return <RainScreen aspectRatio={16 / 9} density={1.15} speed={0.9} />;
 }
 ```
 
-CSS import etmen gerekmez. Stiller ilk kullanımda sayfaya bir kez eklenir ve
-`.mxac-root` altında kalır, böylece sitendeki class'larla çakışmaz.
+`three` yalnızca `ChillLion` ve `RacingLines` için gerekir ama peer dependency
+olarak kurulmalıdır. Bundler kullanmadığın bileşenleri ağaçtan atar; sadece
+`Campfire` kullanan bir sayfanın paketine Three.js girmez.
 
-Bileşenler sayfanın değil, içine konduğu kutunun genişliğine göre boyutlanır.
-Hepsi `height`, `className` ve `style` alır. Ekrandan çıkan animasyon durur,
-geri gelince devam eder; aynı sayfaya birkaç efekt koymak boşuna CPU harcamaz.
+Paketi kullanmak istemezsen `src/components/` klasörünü projene kopyalayabilirsin.
+Dosyalar `.tsx`; Vite, Next.js ve TypeScript destekleyen her bundler doğrudan
+derler.
 
-## Props
+### Next.js (App Router)
 
-| Bileşen | Props |
-| --- | --- |
-| `RainScreen` | `density`, `speed`, `interactive`, `showCity`, `paused` |
-| `Fireworks` | `particles`, `autoLaunch`, `interactive`, `burstSize`, `speed`, `paused` |
-| `Campfire` | `intensity`, `sparks`, `logs`, `paused` |
-| `RandomWords` | `words`, `duration`, `suffix`, `paused` |
-| `SlideClock` | `value`, `use24HourClock`, `showSeconds` |
-| `DigitalClock3D` | `value`, `use24HourClock`, `showSeconds`, `interactive`, `showNetwork` |
-| `RacingLines` | `rows`, `cols`, `paused` |
-| `ChillLion` | `showInstructions`, `paused` |
+Her bileşen dosyası `"use client"` ile başlar, bu yüzden Server Component içinden
+doğrudan import edilebilir:
 
-Diğer bileşenler (`Starfield`, `RainbowGrid`, `GravityParticles` ve
-benzerleri) yalnızca `paused` alır.
+```tsx
+// app/page.tsx (Server Component)
+import { Campfire, SlideClock } from "awesome-web-components";
+
+export default function Page() {
+  return (
+    <>
+      <Campfire height={240} />
+      <SlideClock height={200} timeZone="Europe/Istanbul" />
+    </>
+  );
+}
+```
+
+Stiller ilk kullanımda sayfaya bir kez eklenir. Sunucudan gelen ilk karede de
+stillerin hazır olmasını istersen (CSS bileşenlerinde ilk kare titremesin diye)
+isteğe bağlı CSS dosyasını layout'ta bir kez import et:
+
+```tsx
+// app/layout.tsx
+import "awesome-web-components/styles.css";
+```
+
+Saatler sunucuda ve hydration sırasında `00:00:00` çizer, gerçek saat hydration
+biter bitmez gelir. Böylece "hydration mismatch" uyarısı çıkmaz.
+
+## Boyutlandırma
+
+Bileşenler her zaman ebeveynin genişliğine uyar, taşmaz. Yükseklik için üç mod
+var:
+
+| Mod | Kullanım | Ne zaman |
+| --- | --- | --- |
+| Sabit yükseklik | `height={360}` veya `height="clamp(240px, 40vw, 480px)"` | Varsayılan. Sayı piksel, string her CSS değeri. |
+| En-boy oranı | `aspectRatio={16 / 9}` veya `aspectRatio="4 / 3"` | Kart, galeri, video benzeri alanlar. |
+| Ebeveyni doldur | `fill` | Arka plan, hero. Ebeveynin bir yüksekliği olmalı. |
+
+`minHeight` varsayılan olarak `160px` (`fill` modunda `0`). İçerik (rakamlar,
+yazılar, kamp ateşi, aslan sahnesi) hem genişliğe hem yüksekliğe göre ölçeklenir,
+alçak ve geniş bir şeritte de, dikey bir telefon kutusunda da sığar.
+
+```tsx
+<section style={{ position: "relative", height: "100svh" }}>
+  <Starfield fill decorative />
+</section>
+```
+
+## Ortak prop'lar
+
+Her bileşen bunları alır:
+
+| Prop | Tip | Varsayılan | Açıklama |
+| --- | --- | --- | --- |
+| `height` | `number \| string` | bileşene göre | Sabit yükseklik. |
+| `aspectRatio` | `number \| string` | — | En-boy oranı; verilince `height` yok sayılır. |
+| `fill` | `boolean` | `false` | Ebeveynin yüksekliğini doldurur. |
+| `minHeight` | `number \| string` | `160px` | En küçük yükseklik. |
+| `paused` | `boolean` | `false` | O karede dondurur. Ekran dışındayken zaten durur. |
+| `respectReducedMotion` | `boolean` | `true` | OS'te "hareketi azalt" açıksa sabit kare gösterir. |
+| `decorative` | `boolean` | `false` | Süs amaçlıysa ekran okuyuculardan gizler. |
+| `className`, `style` | | — | Kök `<div>`'e gider. |
+| `ref`, `id`, `aria-*`, `data-*`, `on*` | | — | Bilinmeyen her prop kök `<div>`'e geçer. |
+
+Canvas ve Three.js bileşenleri ayrıca şunları alır:
+
+| Prop | Tip | Varsayılan | Açıklama |
+| --- | --- | --- | --- |
+| `speed` | `number` | `1` | Hız çarpanı (0–3). Değiştirmek animasyonu sıfırlamaz. |
+| `quality` | `"auto" \| "low" \| "medium" \| "high"` | `"auto"` | Parçacık sayısı ve piksel yoğunluğu bütçesi. `auto` küçük kutularda (telefon) otomatik düşürür. |
+| `interactive` | `boolean` | `true` | İmleç / dokunma tepkisi (etkileşimli olanlarda). |
+
+Animasyonlar ekranın yenileme hızından bağımsız olarak saniyede 60 adım ilerler;
+120 Hz bir ekranda iki kat hızlı oynamaz.
+
+## Bileşenler
+
+| Bileşen | Tür | Kendi prop'ları |
+| --- | --- | --- |
+| `RainScreen` | Canvas | `density`*, `showCity`, `interactive` |
+| `Fireworks` | Canvas | `particles`, `autoLaunch`, `burstSize`, `interactive` |
+| `GravityParticles` | Canvas | `particles`, `orbits`*, `interactive` |
+| `ParticleAttraction` | Canvas | `particles`, `interactive` |
+| `ColorRainLines` | Canvas | `density`* |
+| `Starfield` | Canvas | `density`* |
+| `LinesBeLining` | Canvas | `density` |
+| `RainbowGrid` | Canvas | `lines` |
+| `RainbowLinesOfStraightness` | Canvas | `maxLines` |
+| `RainbowShinyComets` | Canvas | `comets` |
+| `RainbowSimpleMotionParticles` | Canvas | `particles`, `dotSize` |
+| `RainbowTransfer` | Canvas | — |
+| `RacingLines` | Three.js | `rows`*, `cols`*, `interactive` |
+| `ChillLion` | Three.js | `showInstructions`, `instructions`, `interactive` |
+| `Campfire` | CSS | `intensity`, `sparks`, `logs`, `speed` |
+| `RandomWords` | SVG | `words`, `duration`, `suffix`, `hue`, `onWordChange` |
+| `SlideClock` | DOM | `value`, `use24HourClock`, `showSeconds`, `timeZone` |
+| `DigitalClock3D` | DOM + Canvas | `value`, `use24HourClock`, `showSeconds`, `timeZone`, `interactive`, `showNetwork` |
+
+`*` işaretli prop'lar sahneyi yeniden kurar (parçacıkları baştan yerleştirir).
+Diğer bütün prop'lar canlıdır: değiştiğinde animasyon kaldığı yerden devam eder.
+
+Her bileşenin prop tipi export edilir (`RainScreenProps`, `FireworksProps`, …);
+editörde her prop'un açıklaması ve varsayılanı görünür.
+
+```tsx
+import { ChillLion, type ChillLionProps } from "awesome-web-components";
+
+const turkish: ChillLionProps["instructions"] = {
+  title: "Rüzgar için basılı tut",
+  subtitle: "aslan bayılacak",
+};
+
+<ChillLion aspectRatio="4 / 3" instructions={turkish} />;
+```
+
+## Performans ve erişilebilirlik
+
+- Ekrandan çıkan animasyon durur, geri gelince devam eder.
+- Kutu boyutu değişince sahne bir kare içinde yeniden kurulur (pencere kenarını
+  sürüklerken tek tek değil).
+- `quality="auto"` küçük kutularda parçacık sayısını ve DPR'ı düşürür.
+- `DigitalClock3D` eğilmesini CSS değişkeniyle yapar; fare hareketi React render'ı
+  tetiklemez. Sayfadaki bütün saatler tek bir zamanlayıcıyı paylaşır.
+- WebGL yoksa Three.js bileşenleri hata fırlatmaz, arka plan rengini gösterir.
+- Kök eleman `role="img"` ve açıklayıcı bir `aria-label` taşır; kendi
+  `aria-label`'ını verebilir veya `decorative` ile gizleyebilirsin.
+
+## 0.1'den geçiş
+
+- `height="100%"` yerine `fill` kullan.
+- Kök elemanın kendisi artık tam yükseklikte; dışarıdan `.mxac-root { height: … }`
+  yazıyorsan `height` prop'una taşı. Kök bir CSS size container olduğu için
+  yüksekliği `auto` bırakılamaz.
+- Animasyonlar 60 adım/sn'ye sabitlendi; 120/144 Hz ekranlarda eskisinden yavaş
+  (doğru hızda) oynar.
+- Türkçe takma adlar (`HavaiFisek`, `YagmurEkrani`, …) hâlâ çalışıyor ama
+  `@deprecated`; İngilizce isimleri kullan.
 
 ## Geliştirme
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173/
-npm run build   # dist/
+npm run dev        # demo: http://localhost:5173/
+npm run typecheck  # strict TypeScript
+npm run build      # demo sitesi -> dist/
+npm run build:lib  # npm paketi -> lib/ (ESM + CJS + .d.ts + styles.css)
 ```
 
-`main` dalına her push'ta site GitHub Pages'e yüklenir
+`main` dalına her push'ta demo sitesi GitHub Pages'e yüklenir
 (`.github/workflows/pages.yml`).

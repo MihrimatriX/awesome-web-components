@@ -1,27 +1,70 @@
 {
   "name": "awesome-web-components",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
+  "description": "Animated, responsive React components built with canvas, CSS and Three.js. SSR-safe, typed, no CSS import needed.",
   "type": "module",
-  "description": "Animated React components built with canvas, CSS and Three.js.",
+  "sideEffects": [
+    "*.css"
+  ],
+  "main": "./lib/index.cjs",
+  "module": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js",
+      "require": "./lib/index.cjs"
+    },
+    "./styles.css": "./lib/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md"
+  ],
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && vite build",
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json && node scripts/fix-dts-extensions.mjs lib",
+    "preview": "vite preview --host 0.0.0.0",
+    "prepublishOnly": "npm run build:lib"
   },
-  "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "three": "^0.171.0"
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18",
+    "three": ">=0.150"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.171.0",
     "@vitejs/plugin-react": "^6.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.171.0",
+    "typescript": "^7.0.2",
     "vite": "^8.2.2"
   },
+  "keywords": [
+    "react",
+    "components",
+    "animation",
+    "canvas",
+    "three",
+    "threejs",
+    "background",
+    "effects",
+    "responsive"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MihrimatriX/awesome-web-components.git"
   },
   "license": "ISC",
-  "homepage": "https://mihrimatrix.github.io/awesome-web-components/"
+  "homepage": "https://mihrimatrix.github.io/awesome-web-components/",
+  "bugs": {
+    "url": "https://github.com/MihrimatriX/awesome-web-components/issues"
+  }
 }
