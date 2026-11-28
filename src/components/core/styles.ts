@@ -10,12 +10,25 @@ export const componentStyles = `
   min-width: 0;
   box-sizing: border-box;
   contain: layout paint style;
-  container-type: inline-size;
+  position: relative;
+  height: var(--mxac-resolved-height);
+  min-height: var(--mxac-min-height, 160px);
+  /* Size container: children scale with cqw / cqh, so text and digits fit any box. */
+  container-type: size;
   font-synthesis: none;
   isolation: isolate;
   letter-spacing: 0;
   line-height: normal;
   text-size-adjust: 100%;
+}
+
+.mxac-root[data-mxac-size="ratio"] {
+  height: auto;
+}
+
+.mxac-root[data-mxac-size="fill"] {
+  height: 100%;
+  min-height: var(--mxac-min-height, 0px);
 }
 
 .mxac-root *,
@@ -52,8 +65,7 @@ export const componentStyles = `
 .mxac-root .aw-three-host {
   position: relative;
   width: 100%;
-  height: var(--mxac-resolved-height);
-  min-height: 180px;
+  height: 100%;
   overflow: hidden;
   background: #111;
   isolation: isolate;
@@ -90,7 +102,7 @@ export const componentStyles = `
   top: 50%;
   right: 0;
   left: 0;
-  margin-top: 120px;
+  margin-top: 7rem;
   padding-inline: 1rem;
   color: #653f4c;
   font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif;
@@ -105,7 +117,7 @@ export const componentStyles = `
 @supports (width: 1cqw) {
   .mxac-root .aw-chill-instructions {
     font-size: clamp(0.58rem, 2.1cqw, 0.82rem);
-    margin-top: clamp(5rem, 26cqw, 7.5rem);
+    margin-top: min(18cqh, 15cqw);
   }
 }
 
@@ -135,8 +147,7 @@ export const componentStyles = `
 .mxac-root .aw-random-words {
   display: grid;
   width: 100%;
-  height: var(--mxac-resolved-height);
-  min-height: 180px;
+  height: 100%;
   place-items: center;
   overflow: hidden;
   background: hsl(var(--mxac-resolved-word-hue), 100%, 50%);
@@ -168,7 +179,7 @@ export const componentStyles = `
 
 @supports (width: 1cqw) {
   .mxac-root .aw-random-words text {
-    font-size: clamp(34px, 18cqw, 122px);
+    font-size: min(clamp(34px, 18cqw, 122px), 42cqh);
   }
 }
 
@@ -198,8 +209,7 @@ export const componentStyles = `
   --mxac-slide-size: clamp(3rem, 10vw, 5.4rem);
   display: grid;
   width: 100%;
-  height: var(--mxac-resolved-height);
-  min-height: 180px;
+  height: 100%;
   place-items: stretch center;
   overflow: hidden;
   background: #131415;
@@ -211,7 +221,7 @@ export const componentStyles = `
 
 @supports (width: 1cqw) {
   .mxac-root .aw-slide-clock {
-    --mxac-slide-size: clamp(2.8rem, 13cqw, 5.4rem);
+    --mxac-slide-size: min(clamp(2.8rem, 13cqw, 5.4rem), 30cqh);
   }
 }
 
@@ -234,6 +244,8 @@ export const componentStyles = `
   display: grid;
   width: 0.68em;
   text-align: center;
+  /* Centre the active digit vertically, whatever the box height. */
+  transform: translateY(calc(50cqh - var(--mxac-digit, 0) * 1em - 0.5em));
   transition: transform 300ms ease;
 }
 
@@ -271,7 +283,7 @@ export const componentStyles = `
   height: 100%;
   align-items: flex-start;
   justify-items: center;
-  transform: translateY(calc(var(--mxac-resolved-height) / 2 - .52em));
+  transform: translateY(calc(50cqh - .52em));
   transition: transform 300ms ease;
 }
 
@@ -279,8 +291,7 @@ export const componentStyles = `
   position: relative;
   display: grid;
   width: 100%;
-  height: var(--mxac-resolved-height);
-  min-height: 220px;
+  height: 100%;
   place-items: center;
   overflow: hidden;
   background:
@@ -337,17 +348,22 @@ export const componentStyles = `
 }
 
 @supports (width: 1cqw) {
+  .mxac-root .aw-digital-time {
+    /* Digit width: follows the box width, but never taller than the box allows. */
+    --mxac-digit-w: min(clamp(24px, 10cqw, 72px), 30cqh);
+  }
+
   .mxac-root .aw-digital-slot {
-    margin-right: clamp(5px, 1.4cqw, 18px);
+    margin-right: calc(var(--mxac-digit-w) * 0.14);
   }
 
   .mxac-root .aw-digital-slot:nth-child(2),
   .mxac-root .aw-digital-slot:nth-child(4) {
-    margin-right: clamp(16px, 4.8cqw, 48px);
+    margin-right: calc(var(--mxac-digit-w) * 0.48);
   }
 
   .mxac-root .aw-seven-digit {
-    width: clamp(24px, 10cqw, 72px);
+    width: var(--mxac-digit-w);
   }
 }
 
@@ -430,6 +446,7 @@ export const componentStyles = `
     0 0 18px #0bfdfd,
     inset 0 0 5px #0bfdfd;
   animation: mxac-colon-pulse 1s alternate cubic-bezier(0.5, 0, 0.5, 1) infinite;
+  animation-play-state: var(--mxac-colon-play-state, running);
 }
 
 .mxac-root .aw-digital-colon::after {
@@ -446,13 +463,13 @@ export const componentStyles = `
 
 @supports (width: 1cqw) {
   .mxac-root .aw-digital-colon {
-    left: calc(100% + clamp(5px, 1.6cqw, 16px));
-    width: clamp(5px, 1.8cqw, 13px);
-    height: clamp(5px, 1.8cqw, 13px);
+    left: calc(100% + var(--mxac-digit-w) * 0.16);
+    width: calc(var(--mxac-digit-w) * 0.18);
+    height: calc(var(--mxac-digit-w) * 0.18);
   }
 
   .mxac-root .aw-digital-colon::after {
-    top: clamp(22px, 8.2cqw, 58px);
+    top: calc(var(--mxac-digit-w) * 0.82);
   }
 }
 
@@ -465,8 +482,7 @@ export const componentStyles = `
 .mxac-root .aw-campfire {
   display: grid;
   width: 100%;
-  height: var(--mxac-resolved-height);
-  min-height: 220px;
+  height: 100%;
   place-items: center;
   overflow: hidden;
   background: radial-gradient(circle at 50% 52%, #550d39 0%, #270537 72%);
@@ -474,7 +490,7 @@ export const componentStyles = `
 
 .mxac-root .aw-campfire-stage {
   position: relative;
-  width: min(78%, 520px);
+  width: min(78%, 520px, 92cqh);
   aspect-ratio: 1;
 }
 
@@ -856,24 +872,18 @@ export const componentStyles = `
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mxac-root .aw-random-words-layer,
-  .mxac-root .aw-digital-colon,
-  .mxac-root .aw-flame,
-  .mxac-root .aw-spark {
+  .mxac-root:not([data-mxac-motion="always"]) :is(.aw-random-words-layer, .aw-digital-colon, .aw-flame, .aw-spark) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
 
-  .mxac-root .aw-slide-column,
-  .mxac-root .aw-slide-num,
-  .mxac-root .aw-digital-time,
-  .mxac-root .aw-seven-segment {
+  .mxac-root:not([data-mxac-motion="always"]) :is(.aw-slide-column, .aw-slide-num, .aw-digital-time, .aw-seven-segment) {
     transition-duration: 0.01ms !important;
   }
 }
 `;
 
-export function ensureComponentStyles() {
+export function ensureComponentStyles(): void {
   if (typeof document === "undefined") return;
   if (document.getElementById(COMPONENT_STYLE_ID)) return;
 

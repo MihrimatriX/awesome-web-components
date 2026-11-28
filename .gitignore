@@ -4,3 +4,4 @@ artifacts/
 .env
 vite-dev.*.log
 npm-debug.log*
+lib/
