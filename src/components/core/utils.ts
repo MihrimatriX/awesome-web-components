@@ -1,5 +1,7 @@
 import type { CssSize, Quality } from "./types";
 
+export const COMPONENT_ROOT_CLASS = "mxac-root";
+
 export const TAU = Math.PI * 2;
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
@@ -7,7 +9,6 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 }
 
 export function cssSize(value: CssSize | undefined): string | undefined {
-  if (value === undefined || value === null) return undefined;
   return typeof value === "number" ? `${value}px` : value;
 }
 
@@ -35,12 +36,7 @@ export function toNumber(
 }
 
 /** Like `toNumber`, rounded to a whole number. */
-export function toInt(
-  value: unknown,
-  fallback: number,
-  min = -Infinity,
-  max = Infinity,
-): number {
+export function toInt(value: unknown, fallback: number, min = -Infinity, max = Infinity): number {
   return Math.round(toNumber(value, fallback, min, max));
 }
 
@@ -60,36 +56,15 @@ export interface Point {
   y: number;
 }
 
-export function pointerPosition(
-  event: PointerEvent | MouseEvent | TouchEvent,
-  element: Element,
-): Point {
+export function pointerPosition(event: PointerEvent, element: Element): Point {
   const rect = element.getBoundingClientRect();
-  const source =
-    "changedTouches" in event
-      ? (event.changedTouches[0] ?? event.touches[0])
-      : event;
-
-  return {
-    x: (source?.clientX ?? 0) - rect.left,
-    y: (source?.clientY ?? 0) - rect.top,
-  };
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
-export function observeElementResize(
-  element: Element,
-  callback: () => void,
-): () => void {
-  if (typeof ResizeObserver !== "undefined") {
-    const observer = new ResizeObserver(() => callback());
-    observer.observe(element);
-    return () => observer.disconnect();
-  }
-
-  if (typeof window === "undefined") return () => {};
-
-  window.addEventListener("resize", callback);
-  return () => window.removeEventListener("resize", callback);
+export function observeElementResize(element: Element, callback: () => void): () => void {
+  const observer = new ResizeObserver(() => callback());
+  observer.observe(element);
+  return () => observer.disconnect();
 }
 
 export interface RenderBudget {
@@ -115,8 +90,7 @@ export function renderBudget(
   width: number,
   height: number,
 ): RenderBudget {
-  const deviceRatio =
-    typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const deviceRatio = window.devicePixelRatio || 1;
 
   if (quality && quality !== "auto" && quality in FIXED_BUDGETS) {
     const budget = FIXED_BUDGETS[quality];

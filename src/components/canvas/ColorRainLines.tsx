@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { rand, toNumber } from "../core/utils";
@@ -113,19 +112,16 @@ const setupColorRain: CanvasSetup<ColorRainOptions> = ({
 };
 
 /** Colourful lines pouring down like rain. */
-export const ColorRainLines = forwardRef<HTMLDivElement, ColorRainLinesProps>(
-  function ColorRainLines({ density = 1, ...rest }, ref) {
-    const value = toNumber(density, 1, 0.2, 3);
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupColorRain}
-        resetKey={String(value)}
-        options={{ density: value }}
-        defaultHeight={340}
-        label="Colourful rain lines animation"
-      />
-    );
-  },
-);
+export function ColorRainLines({ density = 1, ...rest }: ColorRainLinesProps) {
+  const value = toNumber(density, 1, 0.2, 3);
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupColorRain}
+      resetKey={String(value)}
+      options={{ density: value }}
+      defaultHeight={340}
+      label="Colourful rain lines animation"
+    />
+  );
+}

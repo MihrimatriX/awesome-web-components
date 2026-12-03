@@ -1,11 +1,11 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, type ForwardedRef } from "react";
+import { useEffect, useRef } from "react";
 import { EffectRoot, type EffectRootProps } from "./EffectRoot";
 import { useLatest, useMotionPaused } from "./hooks";
 import { runLoop } from "./loop";
 import type { CanvasEffectProps } from "./types";
-import { observeElementResize, renderBudget, toNumber } from "./utils";
+import { cx, observeElementResize, renderBudget, toNumber } from "./utils";
 
 export interface CanvasEnv<O> {
   canvas: HTMLCanvasElement;
@@ -26,7 +26,7 @@ export interface CanvasEnv<O> {
   loop: (step: () => void, config?: { nativeSpeed?: boolean }) => () => void;
 }
 
-export type CanvasSetup<O> = (env: CanvasEnv<O>) => void | (() => void);
+export type CanvasSetup<O> = (env: CanvasEnv<O>) => (() => void) | undefined;
 
 export interface CanvasHostProps<O>
   extends CanvasEffectProps,
@@ -39,20 +39,18 @@ export interface CanvasHostProps<O>
   surfaceClassName?: string;
 }
 
-function CanvasHostInner<O>(
-  {
-    setup,
-    options,
-    resetKey = "",
-    surfaceClassName,
-    paused,
-    respectReducedMotion,
-    speed,
-    quality = "auto",
-    ...rootProps
-  }: CanvasHostProps<O>,
-  ref: ForwardedRef<HTMLDivElement>,
-) {
+/** Shared canvas surface: sizing, DPR, resize, visibility, pause and live options. */
+export function CanvasHost<O>({
+  setup,
+  options,
+  resetKey = "",
+  surfaceClassName,
+  paused,
+  respectReducedMotion,
+  speed,
+  quality = "auto",
+  ...rootProps
+}: CanvasHostProps<O>) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const motionPaused = useMotionPaused(paused, respectReducedMotion);
@@ -62,6 +60,7 @@ function CanvasHostInner<O>(
     speed: toNumber(speed, 1, 0, 4),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new resetKey must rebuild the scene
   useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
@@ -131,26 +130,13 @@ function CanvasHostInner<O>(
       cancelAnimationFrame(pendingFrame);
       disposeEffect?.();
     };
-    // `live` is a stable ref; `setup` is module-level in every effect.
   }, [setup, resetKey, quality, live]);
 
   return (
-    <EffectRoot
-      {...rootProps}
-      ref={ref}
-      motionAlways={respectReducedMotion === false}
-    >
-      <div
-        ref={hostRef}
-        className={surfaceClassName ? `aw-effect ${surfaceClassName}` : "aw-effect"}
-      >
-        <canvas ref={canvasRef} aria-hidden="true" />
+    <EffectRoot {...rootProps} motionAlways={respectReducedMotion === false}>
+      <div ref={hostRef} className={cx("mxac-effect", surfaceClassName)}>
+        <canvas ref={canvasRef} />
       </div>
     </EffectRoot>
   );
 }
-
-/** Shared canvas surface: sizing, DPR, resize, visibility, pause and live options. */
-export const CanvasHost = forwardRef(CanvasHostInner) as <O>(
-  props: CanvasHostProps<O> & { ref?: ForwardedRef<HTMLDivElement> },
-) => ReturnType<typeof CanvasHostInner>;

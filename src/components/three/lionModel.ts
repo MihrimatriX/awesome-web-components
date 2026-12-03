@@ -38,8 +38,7 @@ export interface LionModel {
 
 /** Builds the low-poly lion and fan. Geometry is in scene units, centred on the origin. */
 export function createLionModel(): LionModel {
-  const material = (color: number) =>
-    new MeshLambertMaterial({ color, flatShading: true });
+  const material = (color: number) => new MeshLambertMaterial({ color, flatShading: true });
   const yellow = material(0xfdd276);
   const red = material(0xad3525);
   const orange = material(0xe55d2b);
@@ -54,10 +53,7 @@ export function createLionModel(): LionModel {
   const maneParts: ManePart[] = [];
   const mustaches: Mesh[] = [];
 
-  const body = new Mesh(
-    new CylinderGeometry(30, 80, 140, 4),
-    yellow,
-  );
+  const body = new Mesh(new CylinderGeometry(30, 80, 140, 4), yellow);
   body.position.set(0, -30, -60);
   body.castShadow = true;
   body.receiveShadow = true;
@@ -81,14 +77,7 @@ export function createLionModel(): LionModel {
   frontLeftFoot.position.set(22, -90, 40);
   const frontRightFoot = frontLeftFoot.clone();
   frontRightFoot.position.x = -22;
-  root.add(
-    leftKnee,
-    rightKnee,
-    backLeftFoot,
-    backRightFoot,
-    frontLeftFoot,
-    frontRightFoot,
-  );
+  root.add(leftKnee, rightKnee, backLeftFoot, backRightFoot, frontLeftFoot, frontRightFoot);
 
   const maneGeom = new BoxGeometry(40, 40, 15);
   for (let row = 0; row < 4; row += 1) {
@@ -154,10 +143,7 @@ export function createLionModel(): LionModel {
   mouth.scale.set(0.5, 0.5, 1);
   head.add(mouth);
 
-  const smile = new Mesh(
-    new TorusGeometry(12, 4, 4, 16, Math.PI),
-    black,
-  );
+  const smile = new Mesh(new TorusGeometry(12, 4, 4, 16, Math.PI), black);
   smile.position.set(0, -15, 173);
   smile.rotation.z = -Math.PI;
   head.add(smile);

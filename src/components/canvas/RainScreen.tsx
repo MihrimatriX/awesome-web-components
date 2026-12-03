@@ -1,9 +1,8 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { TAU, clamp, pointerPosition, rand, toNumber } from "../core/utils";
+import { clamp, pointerPosition, rand, TAU, toNumber } from "../core/utils";
 
 export interface RainScreenProps extends CanvasEffectProps, InteractiveProps {
   /** Amount of drops, trails and beads (0.2–2.4). Rebuilds the scene when changed. @default 1 */
@@ -108,12 +107,8 @@ const setupRain: CanvasSetup<RainOptions> = ({
   const beadCount = Math.floor(
     Math.min(920, Math.max(280, Math.floor((w * h) / 520))) * densityValue,
   );
-  const runnerCount = Math.floor(
-    Math.min(82, Math.max(34, Math.floor(w / 7))) * densityValue,
-  );
-  const streakCount = Math.floor(
-    Math.min(120, Math.max(48, Math.floor(w / 5))) * densityValue,
-  );
+  const runnerCount = Math.floor(Math.min(82, Math.max(34, Math.floor(w / 7))) * densityValue);
+  const streakCount = Math.floor(Math.min(120, Math.max(48, Math.floor(w / 5))) * densityValue);
   const lightCount = Math.min(40, Math.max(18, Math.floor(w / 21)));
 
   for (let i = 0; i < lightCount; i += 1) {
@@ -159,36 +154,22 @@ const setupRain: CanvasSetup<RainOptions> = ({
     light.sprite = sprite;
     const spriteCtx = sprite.getContext("2d");
     if (!spriteCtx) return;
-    const spot = spriteCtx.createRadialGradient(
-      center,
-      center,
-      0,
-      center,
-      center,
-      light.r,
-    );
+    const spot = spriteCtx.createRadialGradient(center, center, 0, center, center, light.r);
     spot.addColorStop(0, `hsla(${light.hue}, 72%, 72%, ${light.alpha})`);
-    spot.addColorStop(
-      0.34,
-      `hsla(${light.hue}, 68%, 56%, ${light.alpha * 0.32})`,
-    );
+    spot.addColorStop(0.34, `hsla(${light.hue}, 68%, 56%, ${light.alpha * 0.32})`);
     spot.addColorStop(1, "rgba(255,255,255,0)");
     spriteCtx.filter = "blur(13px)";
     spriteCtx.fillStyle = spot;
     spriteCtx.arc(center, center, light.r, 0, TAU);
     spriteCtx.fill();
   });
-
-  // Always built so toggling showCity is instant; it is only skipped when drawing.
-  {
-    for (let x = -Math.random() * 32; x < w + 80; x += rand(24, 64)) {
-      silhouettes.push({
-        x,
-        width: rand(18, 58),
-        top: rand(h * 0.44, h * 0.76),
-        alpha: rand(0.22, 0.62),
-      });
-    }
+  for (let x = -Math.random() * 32; x < w + 80; x += rand(24, 64)) {
+    silhouettes.push({
+      x,
+      width: rand(18, 58),
+      top: rand(h * 0.44, h * 0.76),
+      alpha: rand(0.22, 0.62),
+    });
   }
 
   const resetStreak = (streak = {} as Streak, randomY = true): Streak => {
@@ -267,22 +248,16 @@ const setupRain: CanvasSetup<RainOptions> = ({
     backdropCtx.fillRect(0, 0, w, h);
     bokeh.forEach((light) => {
       const x = light.x + Math.sin(time + light.phase) * light.drift * 28;
-      const y =
-        light.y + Math.cos(time * 0.7 + light.phase) * light.drift * 16;
+      const y = light.y + Math.cos(time * 0.7 + light.phase) * light.drift * 16;
       if (!light.sprite) return;
-    const half = light.sprite.width / 2;
+      const half = light.sprite.width / 2;
       backdropCtx.drawImage(light.sprite, x - half, y - half);
     });
 
     if (options().showCity) {
       silhouettes.forEach((shape) => {
         backdropCtx.fillStyle = `rgba(3, 8, 12, ${shape.alpha})`;
-        backdropCtx.fillRect(
-          shape.x,
-          shape.top,
-          shape.width,
-          h - shape.top,
-        );
+        backdropCtx.fillRect(shape.x, shape.top, shape.width, h - shape.top);
       });
     }
 
@@ -294,20 +269,13 @@ const setupRain: CanvasSetup<RainOptions> = ({
     backdropCtx.fillRect(0, h * 0.42, w, h * 0.58);
   };
 
-  const drawDropPath = (
-    targetCtx: CanvasRenderingContext2D,
-    drop: Runner,
-    grow = 1,
-  ) => {
+  const drawDropPath = (targetCtx: CanvasRenderingContext2D, drop: Runner, grow = 1) => {
     const rx = drop.rx * grow;
     const ry = drop.ry * grow;
     const lean = (drop.lean + Math.sin(drop.phase) * 0.08) * rx;
     if (drop.round) {
       targetCtx.beginPath();
-      targetCtx.moveTo(
-        drop.x - rx * 0.42 + lean * 0.18,
-        drop.y - ry * 0.78,
-      );
+      targetCtx.moveTo(drop.x - rx * 0.42 + lean * 0.18, drop.y - ry * 0.78);
       targetCtx.bezierCurveTo(
         drop.x - rx * 0.08 + lean * 0.82,
         drop.y - ry * 1.02,
@@ -376,16 +344,8 @@ const setupRain: CanvasSetup<RainOptions> = ({
     const dh = drop.ry * 2.95;
     const sw = Math.max(1, dw * 0.52);
     const sh = Math.max(1, dh * 0.54);
-    const sx = clamp(
-      drop.x - sw / 2 + drop.refractX,
-      0,
-      Math.max(1, w - sw),
-    );
-    const sy = clamp(
-      drop.y - sh / 2 + drop.refractY,
-      0,
-      Math.max(1, h - sh),
-    );
+    const sx = clamp(drop.x - sw / 2 + drop.refractX, 0, Math.max(1, w - sw));
+    const sy = clamp(drop.y - sh / 2 + drop.refractY, 0, Math.max(1, h - sh));
     ctx.drawImage(backdrop, sx, sy, sw, sh, dx, dy, dw, dh);
   };
 
@@ -426,12 +386,7 @@ const setupRain: CanvasSetup<RainOptions> = ({
     ctx.fillStyle = body;
     ctx.fillRect(drop.x - rx * 2.1, drop.y - ry * 1.4, rx * 4.2, ry * 2.8);
 
-    const rim = ctx.createLinearGradient(
-      drop.x - rx * 1.1,
-      drop.y,
-      drop.x + rx * 1.1,
-      drop.y,
-    );
+    const rim = ctx.createLinearGradient(drop.x - rx * 1.1, drop.y, drop.x + rx * 1.1, drop.y);
     rim.addColorStop(0, `rgba(255,255,255,${0.22 * drop.alpha})`);
     rim.addColorStop(0.38, "rgba(255,255,255,0)");
     rim.addColorStop(0.72, "rgba(255,255,255,0)");
@@ -484,8 +439,9 @@ const setupRain: CanvasSetup<RainOptions> = ({
     if (!options().interactive) return;
     pointerPulse = { ...pointerPosition(event, canvas), life: 1 };
   };
-  canvas.addEventListener("pointerdown", onPointer);
-  canvas.addEventListener("pointermove", onPointer);
+  const events = new AbortController();
+  canvas.addEventListener("pointerdown", onPointer, { signal: events.signal });
+  canvas.addEventListener("pointermove", onPointer, { signal: events.signal });
 
   let lastShowCity = options().showCity;
   const anim = () => {
@@ -512,12 +468,7 @@ const setupRain: CanvasSetup<RainOptions> = ({
       streak.x += streak.sway * 0.018 * speedValue;
       if (streak.y - streak.length > h) resetStreak(streak, false);
 
-      const rain = ctx.createLinearGradient(
-        streak.x,
-        streak.y - streak.length,
-        streak.x,
-        streak.y,
-      );
+      const rain = ctx.createLinearGradient(streak.x, streak.y - streak.length, streak.x, streak.y);
       rain.addColorStop(0, "rgba(230,245,255,0)");
       rain.addColorStop(0.52, `rgba(230,245,255,${streak.alpha})`);
       rain.addColorStop(1, "rgba(230,245,255,0)");
@@ -636,42 +587,40 @@ const setupRain: CanvasSetup<RainOptions> = ({
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, w, h);
 
-    pointerPulse.life *= Math.pow(0.94, Math.max(0.2, speedValue));
+    pointerPulse.life *= 0.94 ** Math.max(0.2, speedValue);
     ctx.globalCompositeOperation = "source-over";
   };
 
   const stop = loop(anim, { nativeSpeed: true });
   return () => {
     stop();
-    canvas.removeEventListener("pointerdown", onPointer);
-    canvas.removeEventListener("pointermove", onPointer);
+    events.abort();
   };
 };
 
 /** Rain on a window pane: beads, running drops with refraction and an optional city behind. */
-export const RainScreen = forwardRef<HTMLDivElement, RainScreenProps>(
-  function RainScreen(
-    { density = 1, speed = 1, interactive = true, showCity = true, ...rest },
-    ref,
-  ) {
-    const densityValue = toNumber(density, 1, 0.2, 2.4);
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupRain}
-        resetKey={String(densityValue)}
-        options={{
-          density: densityValue,
-          speed: toNumber(speed, 1, 0, 3),
-          interactive: Boolean(interactive),
-          showCity: Boolean(showCity),
-        }}
-        defaultHeight={360}
-        surfaceClassName="aw-rain-screen"
-        label="Rain on glass animation"
-      />
-    );
-  },
-);
-
+export function RainScreen({
+  density = 1,
+  speed = 1,
+  interactive = true,
+  showCity = true,
+  ...rest
+}: RainScreenProps) {
+  const densityValue = toNumber(density, 1, 0.2, 2.4);
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupRain}
+      resetKey={String(densityValue)}
+      options={{
+        density: densityValue,
+        speed: toNumber(speed, 1, 0, 4),
+        interactive: Boolean(interactive),
+        showCity: Boolean(showCity),
+      }}
+      defaultHeight={360}
+      surfaceClassName="mxac-rain-screen"
+      label="Rain on glass animation"
+    />
+  );
+}

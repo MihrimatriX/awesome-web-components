@@ -24,20 +24,15 @@ export function runLoop(
   step: () => void,
   { isPaused = () => false, speed = () => 1, render }: LoopOptions = {},
 ): () => void {
-  if (typeof window === "undefined") return () => {};
-
   let frameId = 0;
   let visible = true;
   let last = 0;
   let pending = 0;
 
-  const observer =
-    typeof IntersectionObserver === "undefined"
-      ? null
-      : new IntersectionObserver(([entry]) => {
-          visible = entry?.isIntersecting ?? true;
-        });
-  observer?.observe(element);
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? true;
+  });
+  observer.observe(element);
 
   const tick = (now: number) => {
     frameId = requestAnimationFrame(tick);
@@ -73,6 +68,6 @@ export function runLoop(
 
   return () => {
     cancelAnimationFrame(frameId);
-    observer?.disconnect();
+    observer.disconnect();
   };
 }

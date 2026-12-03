@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU, toInt } from "../core/utils";
@@ -142,18 +141,17 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
 };
 
 /** Rainbow lines that branch at right and diagonal angles from the centre. */
-export const RainbowLinesOfStraightness = forwardRef<
-  HTMLDivElement,
-  RainbowLinesOfStraightnessProps
->(function RainbowLinesOfStraightness({ maxLines = 110, ...rest }, ref) {
+export function RainbowLinesOfStraightness({
+  maxLines = 110,
+  ...rest
+}: RainbowLinesOfStraightnessProps) {
   return (
     <CanvasHost
       {...rest}
-      ref={ref}
       setup={setupStraightness}
       options={{ maxLines: toInt(maxLines, 110, 8, 600) }}
       defaultHeight={340}
       label="Branching rainbow straight lines"
     />
   );
-});
+}

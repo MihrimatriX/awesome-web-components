@@ -62,7 +62,7 @@ export function clockParts(
   showSeconds: boolean,
   timeZone?: string,
 ): string[] {
-  if (!date) return (showSeconds ? ["00", "00", "00"] : ["00", "00"]);
+  if (!date) return showSeconds ? ["00", "00", "00"] : ["00", "00"];
   const [hours, minutes, seconds] = wallClock(date, timeZone);
   const parts = [use24HourClock ? hours : hours % 12 || 12, minutes, seconds];
   return (showSeconds ? parts : parts.slice(0, 2)).map(pad);
@@ -76,7 +76,7 @@ const listeners = new Set<() => void>();
 function tick() {
   const now = Date.now();
   currentSecond = Math.floor(now / 1000);
-  listeners.forEach((listener) => listener());
+  for (const listener of listeners) listener();
   timer = setTimeout(tick, 1000 - (now % 1000) + 5);
 }
 

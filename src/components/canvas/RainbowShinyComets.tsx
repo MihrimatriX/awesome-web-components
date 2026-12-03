@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU, toInt } from "../core/utils";
@@ -76,8 +75,7 @@ const setupComets: CanvasSetup<CometOptions> = ({
     ash.x = meteor.x + Math.random() * meteor.size * 2 - meteor.size;
     ash.y = meteor.y + Math.random() * meteor.size * 2 - meteor.size;
     ash.size =
-      ((OPTS.ashBaseSizeMultiplier + Math.random() * OPTS.ashAddedSizeMultiplier) *
-        meteor.size) |
+      ((OPTS.ashBaseSizeMultiplier + Math.random() * OPTS.ashAddedSizeMultiplier) * meteor.size) |
       0;
     ash.life = ash.size * OPTS.ashLifeMultiplier;
     return ash;
@@ -93,8 +91,7 @@ const setupComets: CanvasSetup<CometOptions> = ({
     return meteor;
   };
 
-  const newMeteor = () =>
-    resetMeteor({ x: 0, y: 0, vx: 0, vy: 0, size: 0, ashes: [] });
+  const newMeteor = () => resetMeteor({ x: 0, y: 0, vx: 0, vy: 0, size: 0, ashes: [] });
 
   const updateMeteor = (meteor: Meteor) => {
     meteor.x += meteor.vx;
@@ -145,7 +142,7 @@ const setupComets: CanvasSetup<CometOptions> = ({
     ctx.arc(meteor.x, meteor.y, r, 0, TAU);
     ctx.fill();
     ctx.fillStyle = `${glowColor} 1)`;
-    meteor.ashes.forEach((ash) => ctx.fillRect(ash.x, ash.y, ash.size, ash.size));
+    for (const ash of meteor.ashes) ctx.fillRect(ash.x, ash.y, ash.size, ash.size);
   };
 
   // Pre-simulate so comets are already mid-flight on the first frame.
@@ -201,17 +198,14 @@ const setupComets: CanvasSetup<CometOptions> = ({
 };
 
 /** Glowing rainbow comets that streak down and splash on the ground. */
-export const RainbowShinyComets = forwardRef<HTMLDivElement, RainbowShinyCometsProps>(
-  function RainbowShinyComets({ comets = 16, ...rest }, ref) {
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupComets}
-        options={{ comets: toInt(comets, 16, 3, 80) }}
-        defaultHeight={340}
-        label="Rainbow shiny comet animation"
-      />
-    );
-  },
-);
+export function RainbowShinyComets({ comets = 16, ...rest }: RainbowShinyCometsProps) {
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupComets}
+      options={{ comets: toInt(comets, 16, 3, 80) }}
+      defaultHeight={340}
+      label="Rainbow shiny comet animation"
+    />
+  );
+}

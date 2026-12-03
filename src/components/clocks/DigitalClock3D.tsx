@@ -1,12 +1,12 @@
 "use client";
 
-import { forwardRef, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import { EffectRoot } from "../core/EffectRoot";
-import { useMergedRef, useMotionPaused } from "../core/hooks";
+import { useMotionPaused } from "../core/hooks";
 import type { BaseProps, InteractiveProps } from "../core/types";
-import { TAU, cx, pointerPosition } from "../core/utils";
-import { clockParts, useClock, type ClockProps } from "./clock";
+import { cx, pointerPosition, TAU } from "../core/utils";
+import { type ClockProps, clockParts, useClock } from "./clock";
 
 export interface DigitalClock3DProps extends BaseProps, ClockProps, InteractiveProps {
   /** Draw the animated network behind the digits. @default true */
@@ -29,10 +29,10 @@ const SEGMENTS: Record<number, readonly number[]> = {
 function SevenSegmentDigit({ value }: { value: number }) {
   const active = SEGMENTS[value] ?? SEGMENTS[0]!;
   return (
-    <span className="aw-seven-digit">
+    <span className="mxac-seven-digit">
       {Array.from({ length: 7 }, (_, index) => (
         <span
-          className={cx("aw-seven-segment", active.includes(index) && "aw-active")}
+          className={cx("mxac-seven-segment", active.includes(index) && "mxac-active")}
           key={index}
         />
       ))}
@@ -79,13 +79,14 @@ const setupNetwork: CanvasSetup<null> = ({ loop, canvas, ctx, width, height, hos
   });
 
   // The digits sit on top of the canvas, so listen on the whole clock face.
-  const surface = host.closest(".aw-digital-clock") ?? canvas;
+  const surface = host.closest(".mxac-digital-clock") ?? canvas;
   const onPointerMove = (event: Event) => {
     const pos = pointerPosition(event as PointerEvent, canvas);
     target.x = pos.x;
     target.y = pos.y;
   };
-  surface.addEventListener("pointermove", onPointerMove);
+  const events = new AbortController();
+  surface.addEventListener("pointermove", onPointerMove, { signal: events.signal });
 
   const stop = loop(() => {
     ctx.clearRect(0, 0, width, height);
@@ -118,89 +119,83 @@ const setupNetwork: CanvasSetup<null> = ({ loop, canvas, ctx, width, height, hos
 
   return () => {
     stop();
-    surface.removeEventListener("pointermove", onPointerMove);
+    events.abort();
   };
 };
 
 /** A seven-segment clock that tilts in 3D towards the pointer. */
-export const DigitalClock3D = forwardRef<HTMLDivElement, DigitalClock3DProps>(
-  function DigitalClock3D(
-    {
-      value,
-      use24HourClock = true,
-      showSeconds = true,
-      timeZone,
-      interactive = true,
-      showNetwork = true,
-      paused,
-      respectReducedMotion,
-      ...rest
-    },
-    ref,
-  ) {
-    const now = useClock(value);
-    const rootRef = useRef<HTMLDivElement | null>(null);
-    const mergedRef = useMergedRef(rootRef, ref);
-    const stopped = useMotionPaused(paused, respectReducedMotion);
-    const timeParts = clockParts(now, use24HourClock, showSeconds, timeZone);
-    const digits = timeParts.join("").split("").map(Number);
+export function DigitalClock3D({
+  value,
+  use24HourClock = true,
+  showSeconds = true,
+  timeZone,
+  interactive = true,
+  showNetwork = true,
+  paused,
+  respectReducedMotion,
+  ...rest
+}: DigitalClock3DProps) {
+  const now = useClock(value);
+  const stopped = useMotionPaused(paused, respectReducedMotion);
+  const timeParts = clockParts(now, use24HourClock, showSeconds, timeZone);
+  const digits = timeParts.join("").split("").map(Number);
 
-    // Tilt is written straight to CSS variables: a pointer move never re-renders React.
-    const setTilt = (x: number, y: number) => {
-      rootRef.current?.style.setProperty("--mxac-mouse-x", String(x));
-      rootRef.current?.style.setProperty("--mxac-mouse-y", String(y));
-    };
+  // Tilt is written straight to CSS variables: a pointer move never re-renders React.
+  const setTilt = (face: HTMLElement, x: number, y: number) => {
+    face.style.setProperty("--mxac-mouse-x", String(x));
+    face.style.setProperty("--mxac-mouse-y", String(y));
+  };
 
-    const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!interactive || stopped) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      setTilt(
-        (rect.width / 2 - (event.clientX - rect.left)) / rect.width,
-        (rect.height / 2 - (event.clientY - rect.top)) / rect.height,
-      );
-    };
-
-    return (
-      <EffectRoot
-        {...rest}
-        ref={mergedRef}
-        defaultHeight={340}
-        label={now ? `Clock showing ${timeParts.join(":")}` : "Clock"}
-        motionAlways={respectReducedMotion === false}
-        cssVars={{ "--mxac-colon-play-state": stopped ? "paused" : "running" }}
-      >
-        <div
-          className="aw-digital-clock"
-          onPointerMove={onPointerMove}
-          onPointerLeave={() => setTilt(0, 0)}
-        >
-          {showNetwork ? (
-            <CanvasHost
-              setup={setupNetwork}
-              options={null}
-              fill
-              minHeight={0}
-              decorative
-              paused={paused}
-              respectReducedMotion={respectReducedMotion}
-              defaultHeight={340}
-              label="Network background"
-              surfaceClassName="aw-digital-network"
-            />
-          ) : null}
-          <div className="aw-digital-time" aria-hidden="true">
-            {digits.map((digit, index) => (
-              // Stable key: remounting on every digit change skipped the segment transitions.
-              <span className="aw-digital-slot" key={index}>
-                <SevenSegmentDigit value={digit} />
-                {index === 1 || (showSeconds && index === 3) ? (
-                  <span className="aw-digital-colon" />
-                ) : null}
-              </span>
-            ))}
-          </div>
-        </div>
-      </EffectRoot>
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!interactive || stopped) return;
+    const face = event.currentTarget;
+    const rect = face.getBoundingClientRect();
+    setTilt(
+      face,
+      (rect.width / 2 - (event.clientX - rect.left)) / rect.width,
+      (rect.height / 2 - (event.clientY - rect.top)) / rect.height,
     );
-  },
-);
+  };
+
+  return (
+    <EffectRoot
+      {...rest}
+      defaultHeight={340}
+      label={now ? `Clock showing ${timeParts.join(":")}` : "Clock"}
+      motionAlways={respectReducedMotion === false}
+      cssVars={{ "--mxac-colon-play-state": stopped ? "paused" : "running" }}
+    >
+      <div
+        className="mxac-digital-clock"
+        onPointerMove={onPointerMove}
+        onPointerLeave={(event) => setTilt(event.currentTarget, 0, 0)}
+      >
+        {showNetwork ? (
+          <CanvasHost
+            setup={setupNetwork}
+            options={null}
+            fill
+            minHeight={0}
+            decorative
+            paused={paused}
+            respectReducedMotion={respectReducedMotion}
+            defaultHeight={340}
+            label="Network background"
+            surfaceClassName="mxac-digital-network"
+          />
+        ) : null}
+        <div className="mxac-digital-time" aria-hidden="true">
+          {digits.map((digit, index) => (
+            // Stable key: remounting on every digit change skipped the segment transitions.
+            <span className="mxac-digital-slot" key={index}>
+              <SevenSegmentDigit value={digit} />
+              {index === 1 || (showSeconds && index === 3) ? (
+                <span className="mxac-digital-colon" />
+              ) : null}
+            </span>
+          ))}
+        </div>
+      </div>
+    </EffectRoot>
+  );
+}

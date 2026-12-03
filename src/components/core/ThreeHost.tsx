@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  forwardRef,
-  useEffect,
-  useRef,
-  type ForwardedRef,
-  type ReactNode,
-} from "react";
-import { WebGLRenderer, type Object3D, type WebGLRendererParameters } from "three";
+import { type ReactNode, useEffect, useRef } from "react";
+import { type Object3D, WebGLRenderer, type WebGLRendererParameters } from "three";
 import { EffectRoot, type EffectRootProps } from "./EffectRoot";
 import { useLatest, useMotionPaused } from "./hooks";
 import { runLoop } from "./loop";
@@ -45,38 +39,27 @@ export function disposeObject3D(object: Object3D): void {
     };
     mesh.geometry?.dispose?.();
     if (Array.isArray(mesh.material)) {
-      mesh.material.forEach((material) => material.dispose?.());
+      for (const material of mesh.material) material.dispose?.();
     } else {
       mesh.material?.dispose?.();
     }
   });
 }
 
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
-function ThreeHostInner<O>(
-  {
-    setup,
-    options,
-    resetKey = "",
-    rendererOptions,
-    surfaceClassName,
-    paused,
-    respectReducedMotion,
-    speed,
-    quality = "auto",
-    children,
-    ...rootProps
-  }: ThreeHostProps<O>,
-  ref: ForwardedRef<HTMLDivElement>,
-) {
+/** Shared WebGL surface for the Three.js scenes. */
+export function ThreeHost<O>({
+  setup,
+  options,
+  resetKey = "",
+  rendererOptions,
+  surfaceClassName,
+  paused,
+  respectReducedMotion,
+  speed,
+  quality = "auto",
+  children,
+  ...rootProps
+}: ThreeHostProps<O>) {
   const hostRef = useRef<HTMLDivElement>(null);
   const motionPaused = useMotionPaused(paused, respectReducedMotion);
   const live = useLatest({
@@ -86,18 +69,18 @@ function ThreeHostInner<O>(
   });
   const rendererOptionsRef = useLatest(rendererOptions);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new resetKey must rebuild the scene
   useEffect(() => {
     const host = hostRef.current;
-    // No WebGL (old device, blocked GPU): leave the styled background instead of throwing.
-    if (!host || !hasWebGL()) return undefined;
+    if (!host) return undefined;
 
+    // No WebGL (old device, blocked GPU): keep the styled background instead of throwing.
     let renderer: WebGLRenderer;
     try {
       renderer = new WebGLRenderer({ antialias: true, ...rendererOptionsRef.current });
     } catch {
       return undefined;
     }
-    renderer.domElement.setAttribute("aria-hidden", "true");
     host.appendChild(renderer.domElement);
 
     const resizeCallbacks: Array<(width: number, height: number) => void> = [];
@@ -110,7 +93,7 @@ function ThreeHostInner<O>(
       const height = Math.max(1, Math.round(rect.height));
       renderer.setPixelRatio(renderBudget(quality, width, height).dpr);
       renderer.setSize(width, height, false);
-      resizeCallbacks.forEach((callback) => callback(width, height));
+      for (const callback of resizeCallbacks) callback(width, height);
       // setSize clears the drawing buffer; redraw so a paused scene does not go blank.
       if (stopLoop) loopConfig?.render();
     };
@@ -151,19 +134,10 @@ function ThreeHostInner<O>(
   }, [setup, resetKey, quality, live, rendererOptionsRef]);
 
   return (
-    <EffectRoot
-      {...rootProps}
-      ref={ref}
-      motionAlways={respectReducedMotion === false}
-    >
-      <div ref={hostRef} className={`aw-three-host ${surfaceClassName}`}>
+    <EffectRoot {...rootProps} motionAlways={respectReducedMotion === false}>
+      <div ref={hostRef} className={`mxac-three-host ${surfaceClassName}`}>
         {children}
       </div>
     </EffectRoot>
   );
 }
-
-/** Shared WebGL surface for the Three.js scenes. */
-export const ThreeHost = forwardRef(ThreeHostInner) as <O>(
-  props: ThreeHostProps<O> & { ref?: ForwardedRef<HTMLDivElement> },
-) => ReturnType<typeof ThreeHostInner>;

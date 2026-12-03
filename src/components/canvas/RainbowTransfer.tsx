@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU } from "../core/utils";
@@ -22,13 +21,7 @@ interface Cloud {
   maxTick: number;
 }
 
-const setupTransfer: CanvasSetup<null> = ({
-  loop,
-  ctx,
-  width: w,
-  height: h,
-  density,
-}) => {
+const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, density }) => {
   // The scene is a square panel that fits the shorter side, so it stays whole
   // in portrait and landscape boxes alike.
   const s = Math.min(w, h) * 0.92;
@@ -112,7 +105,9 @@ const setupTransfer: CanvasSetup<null> = ({
     arcs.forEach((arc) => {
       ctx.strokeStyle = arc.color;
       ctx.beginPath();
-      ctx.arc(cx, cy, arc.len, arc.rad, (arc.rad += arc.speed));
+      const start = arc.rad;
+      arc.rad += arc.speed;
+      ctx.arc(cx, cy, arc.len, start, arc.rad);
       ctx.stroke();
       if (arc.rad > 0) resetArc(arc);
     });
@@ -120,8 +115,7 @@ const setupTransfer: CanvasSetup<null> = ({
     clouds.forEach((cloud) => {
       cloud.tick += 1;
       const radius =
-        cloud.maxRadius *
-        (Math.cos((cloud.tick / cloud.maxTick) * TAU - Math.PI) / 2 + 0.5);
+        cloud.maxRadius * (Math.cos((cloud.tick / cloud.maxTick) * TAU - Math.PI) / 2 + 0.5);
       const gradient = ctx.createRadialGradient(
         cloud.x,
         cloud.y,
@@ -148,18 +142,15 @@ const setupTransfer: CanvasSetup<null> = ({
 };
 
 /** Rainbow arcs travelling between two clouds inside a rounded panel. */
-export const RainbowTransfer = forwardRef<HTMLDivElement, RainbowTransferProps>(
-  function RainbowTransfer(props, ref) {
-    return (
-      <CanvasHost
-        {...props}
-        ref={ref}
-        setup={setupTransfer}
-        options={null}
-        defaultHeight={360}
-        surfaceClassName="aw-rainbow-transfer"
-        label="Rainbow arc transfer animation"
-      />
-    );
-  },
-);
+export function RainbowTransfer(props: RainbowTransferProps) {
+  return (
+    <CanvasHost
+      {...props}
+      setup={setupTransfer}
+      options={null}
+      defaultHeight={360}
+      surfaceClassName="mxac-rainbow-transfer"
+      label="Rainbow arc transfer animation"
+    />
+  );
+}

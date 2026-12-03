@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU, toNumber } from "../core/utils";
@@ -51,8 +50,7 @@ const setupStarfield: CanvasSetup<StarfieldOptions> = ({
     ctx.fillStyle = "rgba(240,240,240,0.9)";
 
     for (const star of stars) {
-      const rad =
-        (frameCount * (1 / (star.orbit * 2 + star.offset)) + star.offset) % TAU;
+      const rad = (frameCount * (1 / (star.orbit * 2 + star.offset)) + star.offset) % TAU;
       star.x = originX + Math.cos(rad) * (star.orbit * 2);
       star.y = originY + Math.sin(rad) * star.orbit;
 
@@ -65,19 +63,16 @@ const setupStarfield: CanvasSetup<StarfieldOptions> = ({
 };
 
 /** A slowly orbiting field of stars. */
-export const Starfield = forwardRef<HTMLDivElement, StarfieldProps>(
-  function Starfield({ density = 1, ...rest }, ref) {
-    const value = toNumber(density, 1, 0.2, 3);
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupStarfield}
-        resetKey={String(value)}
-        options={{ density: value }}
-        defaultHeight={340}
-        label="Orbital starfield animation"
-      />
-    );
-  },
-);
+export function Starfield({ density = 1, ...rest }: StarfieldProps) {
+  const value = toNumber(density, 1, 0.2, 3);
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupStarfield}
+      resetKey={String(value)}
+      options={{ density: value }}
+      defaultHeight={340}
+      label="Orbital starfield animation"
+    />
+  );
+}

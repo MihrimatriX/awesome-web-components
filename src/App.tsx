@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { type CSSProperties, Suspense, useEffect, useMemo, useState } from "react";
 import {
   basePropDocs,
-  sharedDocsFor,
-  showcaseItems,
-  sizePropDocs,
+  type PropControl,
   type PropDoc,
   type PropValue,
   type ShowcaseItem,
+  sharedDocsFor,
+  showcaseItems,
+  sizePropDocs,
 } from "./showcaseItems";
 
 const ALL_TYPES = "Tümü";
@@ -51,9 +52,7 @@ function formatValue(value: PropValue): string {
 }
 
 function usageSnippet(item: ShowcaseItem, props: PropValues, sizeMode: SizeModeId): string {
-  const entries = Object.entries(props).filter(
-    ([, value]) => value !== undefined && value !== "",
-  );
+  const entries = Object.entries(props).filter(([, value]) => value !== undefined && value !== "");
   const lines = entries.map(([key, value]) => `  ${key}={${formatValue(value)}}`);
   if (sizeMode !== "height") lines.unshift(`  aspectRatio={${sizeMode}}`);
 
@@ -70,59 +69,80 @@ interface PropControlsProps {
   dirty: boolean;
 }
 
+function PropInput({
+  control,
+  value,
+  onChange,
+}: {
+  control: PropControl;
+  value: PropValue;
+  onChange: (value: PropValue) => void;
+}) {
+  switch (control.kind) {
+    case "boolean":
+      return (
+        <input
+          type="checkbox"
+          checked={Boolean(value)}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+      );
+    case "text":
+      return (
+        <input
+          type="text"
+          value={typeof value === "string" ? value : ""}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    case "select":
+      return (
+        <select
+          value={String(value ?? control.options[0])}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {control.options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      );
+    case "range":
+      return (
+        <span className="prop-range">
+          <input
+            type="range"
+            min={control.min}
+            max={control.max}
+            step={control.step}
+            value={Number(value ?? control.min)}
+            onChange={(event) => onChange(Number(event.target.value))}
+          />
+          <output>{String(value)}</output>
+        </span>
+      );
+  }
+}
+
 function PropControls({ docs, values, onChange, onReset, dirty }: PropControlsProps) {
   const controls = docs.filter((doc) => doc.control);
   if (controls.length === 0) return null;
 
   return (
-    <div className="prop-controls" role="group" aria-label="Canlı prop kontrolleri">
-      {controls.map((doc) => {
-        const value = values[doc.name] ?? doc.defaultValue;
-        const control = doc.control!;
-        return (
-          <label className="prop-control" key={doc.name}>
-            <code>{doc.name}</code>
-            {control.kind === "boolean" ? (
-              <input
-                type="checkbox"
-                checked={Boolean(value)}
-                onChange={(event) => onChange(doc.name, event.target.checked)}
-              />
-            ) : control.kind === "text" ? (
-              <input
-                type="text"
-                value={typeof value === "string" ? value : ""}
-                onChange={(event) => onChange(doc.name, event.target.value)}
-              />
-            ) : control.kind === "select" ? (
-              <select
-                value={String(value ?? control.options[0])}
-                onChange={(event) => onChange(doc.name, event.target.value)}
-              >
-                {control.options.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            ) : (
-              <span className="prop-range">
-                <input
-                  type="range"
-                  min={control.min}
-                  max={control.max}
-                  step={control.step}
-                  value={Number(value ?? control.min)}
-                  onChange={(event) => onChange(doc.name, Number(event.target.value))}
-                />
-                <output>{String(value)}</output>
-              </span>
-            )}
-          </label>
-        );
-      })}
+    <fieldset className="prop-controls" aria-label="Canlı prop kontrolleri">
+      {controls.map((doc) => (
+        <label className="prop-control" key={doc.name}>
+          <code>{doc.name}</code>
+          <PropInput
+            control={doc.control!}
+            value={values[doc.name] ?? doc.defaultValue}
+            onChange={(value) => onChange(doc.name, value)}
+          />
+        </label>
+      ))}
       <button type="button" className="text-btn" onClick={onReset} disabled={!dirty}>
         Sıfırla
       </button>
-    </div>
+    </fieldset>
   );
 }
 
@@ -138,13 +158,12 @@ function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      <span className="segmented-label">{label}</span>
+    <fieldset className="segmented">
+      <legend className="segmented-label">{label}</legend>
       {options.map((option) => (
         <button
           type="button"
-          role="radio"
-          aria-checked={value === option.id}
+          aria-pressed={value === option.id}
           className={value === option.id ? "is-active" : ""}
           onClick={() => onChange(option.id)}
           key={option.id}
@@ -152,7 +171,7 @@ function SegmentedControl<T extends string>({
           {option.label}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -356,10 +375,7 @@ export default function App() {
           </span>
         </a>
         <div className="top-tools">
-          <a
-            className="ghost-link"
-            href="https://github.com/MihrimatriX/awesome-web-components"
-          >
+          <a className="ghost-link" href="https://github.com/MihrimatriX/awesome-web-components">
             Kaynak
           </a>
         </div>
@@ -370,8 +386,8 @@ export default function App() {
           <h1>Seç, izle, yerleştir.</h1>
           <p>
             {showcaseItems.length} animasyonlu React bileşeni. Soldan birini seç, ayarlarını
-            değiştir, telefon ve tablet genişliğinde dene, kodu kopyala. CSS import etmen
-            gerekmez; bileşen konduğu kutuya uyar.
+            değiştir, telefon ve tablet genişliğinde dene, kodu kopyala. CSS import etmen gerekmez;
+            bileşen konduğu kutuya uyar.
           </p>
         </section>
 
@@ -466,11 +482,9 @@ export default function App() {
                   className="live-preview-frame"
                   style={{ maxWidth: viewportWidth ? `${viewportWidth}px` : undefined }}
                 >
-                  <SelectedPreview
-                    key={selectedItem.slug}
-                    {...sizeProps}
-                    {...livePreviewProps}
-                  />
+                  <Suspense>
+                    <SelectedPreview key={selectedItem.slug} {...sizeProps} {...livePreviewProps} />
+                  </Suspense>
                 </div>
               </div>
             </section>

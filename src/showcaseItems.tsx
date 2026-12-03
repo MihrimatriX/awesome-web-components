@@ -1,24 +1,30 @@
-import type { ComponentType } from "react";
+import { type ComponentType, lazy } from "react";
 import {
   Campfire,
-  ChillLion,
   ColorRainLines,
   DigitalClock3D,
   Fireworks,
   GravityParticles,
   LinesBeLining,
   ParticleAttraction,
-  RacingLines,
-  RainScreen,
   RainbowGrid,
   RainbowLinesOfStraightness,
   RainbowShinyComets,
   RainbowSimpleMotionParticles,
   RainbowTransfer,
+  RainScreen,
   RandomWords,
   SlideClock,
   Starfield,
 } from "./components";
+
+// Three.js is most of the demo's weight; load it only when a 3D scene is opened.
+const ChillLion = lazy(() =>
+  import("./components/three/ChillLion").then((m) => ({ default: m.ChillLion })),
+);
+const RacingLines = lazy(() =>
+  import("./components/three/RacingLines").then((m) => ({ default: m.RacingLines })),
+);
 
 export type PropValue = string | number | boolean | string[] | undefined;
 
@@ -49,7 +55,7 @@ export interface ShowcaseItem {
   type: ShowcaseType;
   description: string;
   hint?: string;
-  // The demo renders every component through one generic preview.
+  // biome-ignore lint/suspicious/noExplicitAny: one generic preview renders every component
   Component: ComponentType<any>;
   /** Component-specific props (the shared ones come from the type). */
   props: PropDoc[];
@@ -70,19 +76,21 @@ export const sizePropDocs: PropDoc[] = [
     name: "height",
     type: "number | string",
     defaultLabel: "bileşene göre",
-    description: "Kutunun yüksekliği. Sayı piksel, string her CSS değeri (\"50vh\", \"clamp(...)\").",
+    description: 'Kutunun yüksekliği. Sayı piksel, string her CSS değeri ("50vh", "clamp(...)").',
   },
   {
     name: "aspectRatio",
     type: "number | string",
     defaultLabel: "—",
-    description: "Sabit yükseklik yerine en-boy oranı: 16 / 9 veya \"4 / 3\". Verilince height yok sayılır.",
+    description:
+      'Sabit yükseklik yerine en-boy oranı: 16 / 9 veya "4 / 3". Verilince height yok sayılır.',
   },
   {
     name: "fill",
     type: "boolean",
     defaultLabel: "false",
-    description: "Ebeveynin yüksekliğini doldurur (arka plan, hero). Ebeveynin bir yüksekliği olmalı.",
+    description:
+      "Ebeveynin yüksekliğini doldurur (arka plan, hero). Ebeveynin bir yüksekliği olmalı.",
   },
   {
     name: "minHeight",
@@ -97,7 +105,8 @@ export const basePropDocs: PropDoc[] = [
     name: "className / style",
     type: "string / CSSProperties",
     defaultLabel: "—",
-    description: "Kök elemana ek class ve inline stil. Kütüphane stilleri .mxac-root altında kalır.",
+    description:
+      "Kök elemana ek class ve inline stil. Kütüphane stilleri .mxac-root altında kalır.",
   },
   {
     name: "decorative",
@@ -109,7 +118,7 @@ export const basePropDocs: PropDoc[] = [
     name: "respectReducedMotion",
     type: "boolean",
     defaultLabel: "true",
-    description: "İşletim sisteminde \"hareketi azalt\" açıksa sabit bir kare gösterir.",
+    description: 'İşletim sisteminde "hareketi azalt" açıksa sabit bir kare gösterir.',
   },
   {
     name: "ref, id, aria-*, data-*, on*",
@@ -134,15 +143,17 @@ export const motionPropDocs: PropDoc[] = [
     type: "number",
     defaultLabel: "1",
     defaultValue: 1,
-    description: "Hız çarpanı. Değiştirmek animasyonu sıfırlamaz; 120 Hz ekranda da aynı hızda oynar.",
-    control: range(0, 3, 0.05),
+    description:
+      "Hız çarpanı. Değiştirmek animasyonu sıfırlamaz; 120 Hz ekranda da aynı hızda oynar.",
+    control: range(0, 4, 0.05),
   },
   {
     name: "quality",
     type: '"auto" | "low" | "medium" | "high"',
     defaultLabel: '"auto"',
     defaultValue: "auto",
-    description: "Parçacık ve piksel yoğunluğu bütçesi. auto, küçük kutularda (telefon) otomatik düşürür.",
+    description:
+      "Parçacık ve piksel yoğunluğu bütçesi. auto, küçük kutularda (telefon) otomatik düşürür.",
     control: { kind: "select", options: ["auto", "low", "medium", "high"] },
   },
   pausedDoc,
@@ -162,7 +173,8 @@ const clockDocs: PropDoc[] = [
     name: "value",
     type: "Date | string | number",
     defaultLabel: "şimdi",
-    description: "Sabit bir saat gösterir. Verilmezse canlı akar; tüm saatler tek bir zamanlayıcıyı paylaşır.",
+    description:
+      "Sabit bir saat gösterir. Verilmezse canlı akar; tüm saatler tek bir zamanlayıcıyı paylaşır.",
   },
   {
     name: "use24HourClock",
@@ -210,9 +222,30 @@ export const showcaseItems: ShowcaseItem[] = [
     hint: "Önizlemeye tıklayarak yeni bir patlama başlat.",
     Component: Fireworks,
     props: [
-      { name: "particles", type: "number", defaultLabel: "100", defaultValue: 100, description: "Aynı anda sahnedeki parçacık tavanı.", control: range(10, 400, 10) },
-      { name: "autoLaunch", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Tıklamadan da patlama başlatır.", control: bool },
-      { name: "burstSize", type: "number", defaultLabel: "1", defaultValue: 1, description: "Her tıklamada çıkan parçacık sayısı (1–20).", control: range(1, 20, 1) },
+      {
+        name: "particles",
+        type: "number",
+        defaultLabel: "100",
+        defaultValue: 100,
+        description: "Aynı anda sahnedeki parçacık tavanı.",
+        control: range(10, 400, 10),
+      },
+      {
+        name: "autoLaunch",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Tıklamadan da patlama başlatır.",
+        control: bool,
+      },
+      {
+        name: "burstSize",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Her tıklamada çıkan parçacık sayısı (1–20).",
+        control: range(1, 20, 1),
+      },
       interactiveDoc("Tıklama / dokunmayla patlama açar."),
     ],
     preview: { particles: 130, burstSize: 3, speed: 1.08 },
@@ -227,9 +260,30 @@ export const showcaseItems: ShowcaseItem[] = [
       "Saf CSS ile çizilmiş kamp ateşi. Canvas yok, bu yüzden sunucuda da render edilir.",
     Component: Campfire,
     props: [
-      { name: "intensity", type: "number", defaultLabel: "1", defaultValue: 1, description: "Alev boyutu ve canlılığı (0.45–1.8).", control: range(0.45, 1.8, 0.05) },
-      { name: "sparks", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Uçuşan kıvılcımları gösterir.", control: bool },
-      { name: "logs", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Odun yığınını gösterir.", control: bool },
+      {
+        name: "intensity",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Alev boyutu ve canlılığı (0.45–1.8).",
+        control: range(0.45, 1.8, 0.05),
+      },
+      {
+        name: "sparks",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Uçuşan kıvılcımları gösterir.",
+        control: bool,
+      },
+      {
+        name: "logs",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Odun yığınını gösterir.",
+        control: bool,
+      },
     ],
     preview: { intensity: 1.08 },
   },
@@ -257,7 +311,14 @@ export const showcaseItems: ShowcaseItem[] = [
     props: [
       ...clockDocs,
       interactiveDoc("İmleçle 3D eğilmeyi açar."),
-      { name: "showNetwork", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Arkadaki ağ animasyonunu gösterir.", control: bool },
+      {
+        name: "showNetwork",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Arkadaki ağ animasyonunu gösterir.",
+        control: bool,
+      },
     ],
   },
   {
@@ -269,7 +330,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Soldan sağa akan renkli yatay çizgiler.",
     Component: LinesBeLining,
     props: [
-      { name: "density", type: "number", defaultLabel: "1", defaultValue: 1, description: "Çizgi doğma sıklığı çarpanı (0.2–3).", control: range(0.2, 3, 0.1) },
+      {
+        name: "density",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Çizgi doğma sıklığı çarpanı (0.2–3).",
+        control: range(0.2, 3, 0.1),
+      },
     ],
   },
   {
@@ -282,7 +350,14 @@ export const showcaseItems: ShowcaseItem[] = [
     hint: "İmleci gezdirerek çekim noktasını taşı.",
     Component: ParticleAttraction,
     props: [
-      { name: "particles", type: "number", defaultLabel: "220", defaultValue: 220, description: "Parçacık sayısı.", control: range(20, 800, 10) },
+      {
+        name: "particles",
+        type: "number",
+        defaultLabel: "220",
+        defaultValue: 220,
+        description: "Parçacık sayısı.",
+        control: range(20, 800, 10),
+      },
       interactiveDoc("Çekim noktası imleci izler."),
     ],
   },
@@ -292,12 +367,27 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RacingLines",
     exportName: "RacingLines",
     type: "Three.js",
-    description: "Three.js ile üretilmiş 3D kutu tüneli. Satır ve sütun değişince sahne yeniden kurulur.",
+    description:
+      "Three.js ile üretilmiş 3D kutu tüneli. Satır ve sütun değişince sahne yeniden kurulur.",
     hint: "Sürükleyerek bakış açısını kaydır; basılı tutunca hızlanır.",
     Component: RacingLines,
     props: [
-      { name: "rows", type: "number", defaultLabel: "14", defaultValue: 14, description: "Tünel derinliğindeki satır sayısı (2–40).", control: range(2, 40, 1) },
-      { name: "cols", type: "number", defaultLabel: "16", defaultValue: 16, description: "Yan yana sütun sayısı (2–40).", control: range(2, 40, 1) },
+      {
+        name: "rows",
+        type: "number",
+        defaultLabel: "14",
+        defaultValue: 14,
+        description: "Tünel derinliğindeki satır sayısı (2–40).",
+        control: range(2, 40, 1),
+      },
+      {
+        name: "cols",
+        type: "number",
+        defaultLabel: "16",
+        defaultValue: 16,
+        description: "Yan yana sütun sayısı (2–40).",
+        control: range(2, 40, 1),
+      },
       interactiveDoc("Sürükleme ve basılı tutma ile kontrol."),
     ],
   },
@@ -310,7 +400,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Merkezden düz ve çapraz açılarla dallanan gökkuşağı çizgileri.",
     Component: RainbowLinesOfStraightness,
     props: [
-      { name: "maxLines", type: "number", defaultLabel: "110", defaultValue: 110, description: "Aynı anda yaşayan en fazla dal.", control: range(10, 400, 10) },
+      {
+        name: "maxLines",
+        type: "number",
+        defaultLabel: "110",
+        defaultValue: 110,
+        description: "Aynı anda yaşayan en fazla dal.",
+        control: range(10, 400, 10),
+      },
     ],
   },
   {
@@ -322,7 +419,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Parlayarak düşen ve yere çarpınca sarsıntı yapan kuyruklu yıldızlar.",
     Component: RainbowShinyComets,
     props: [
-      { name: "comets", type: "number", defaultLabel: "16", defaultValue: 16, description: "Gökyüzündeki kuyruklu yıldız sayısı.", control: range(3, 60, 1) },
+      {
+        name: "comets",
+        type: "number",
+        defaultLabel: "16",
+        defaultValue: 16,
+        description: "Gökyüzündeki kuyruklu yıldız sayısı.",
+        control: range(3, 60, 1),
+      },
     ],
   },
   {
@@ -334,8 +438,22 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Sekiz çizerek birbirini kovalayan gökkuşağı noktaları. İşlemciyi çok az yorar.",
     Component: RainbowSimpleMotionParticles,
     props: [
-      { name: "particles", type: "number", defaultLabel: "120", defaultValue: 120, description: "Yoldaki nokta sayısı.", control: range(10, 600, 10) },
-      { name: "dotSize", type: "number", defaultLabel: "2", defaultValue: 2, description: "Nokta yarıçapı (px).", control: range(0.5, 10, 0.5) },
+      {
+        name: "particles",
+        type: "number",
+        defaultLabel: "120",
+        defaultValue: 120,
+        description: "Yoldaki nokta sayısı.",
+        control: range(10, 600, 10),
+      },
+      {
+        name: "dotSize",
+        type: "number",
+        defaultLabel: "2",
+        defaultValue: 2,
+        description: "Nokta yarıçapı (px).",
+        control: range(0.5, 10, 0.5),
+      },
     ],
   },
   {
@@ -344,7 +462,8 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RainbowTransfer",
     exportName: "RainbowTransfer",
     type: "Canvas",
-    description: "İki bulut arasında akan gökkuşağı yayları. Panel kısa kenara sığar, dikey kutuda da bütün kalır.",
+    description:
+      "İki bulut arasında akan gökkuşağı yayları. Panel kısa kenara sığar, dikey kutuda da bütün kalır.",
     Component: RainbowTransfer,
     props: [],
   },
@@ -357,7 +476,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Dönen altıgen ızgarada dolaşan elektrikli gökkuşağı çizgileri.",
     Component: RainbowGrid,
     props: [
-      { name: "lines", type: "number", defaultLabel: "44", defaultValue: 44, description: "Izgaradaki çizgi sayısı.", control: range(6, 200, 2) },
+      {
+        name: "lines",
+        type: "number",
+        defaultLabel: "44",
+        defaultValue: 44,
+        description: "Izgaradaki çizgi sayısı.",
+        control: range(6, 200, 2),
+      },
     ],
   },
   {
@@ -366,14 +492,46 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RandomWords",
     exportName: "RandomWords",
     type: "SVG",
-    description: "Kelimelerin sırayla patlayarak belirdiği SVG animasyonu. Kendi listenizi verebilirsiniz.",
+    description:
+      "Kelimelerin sırayla patlayarak belirdiği SVG animasyonu. Kendi listenizi verebilirsiniz.",
     Component: RandomWords,
     props: [
-      { name: "words", type: "string[]", defaultLabel: "dahili liste", description: "Sırayla gösterilecek kelimeler." },
-      { name: "duration", type: "number", defaultLabel: "2000", defaultValue: 2000, description: "Her kelimenin süresi (ms).", control: range(250, 6000, 50) },
-      { name: "suffix", type: "string", defaultLabel: '"!"', defaultValue: "!", description: "Kelimenin sonuna eklenen metin.", control: { kind: "text" } },
-      { name: "hue", type: "number", defaultLabel: "350", defaultValue: 350, description: "İlk kelimenin arka plan tonu (0–360).", control: range(0, 360, 1) },
-      { name: "onWordChange", type: "(word: string) => void", defaultLabel: "—", description: "Kelime her değiştiğinde çağrılır." },
+      {
+        name: "words",
+        type: "string[]",
+        defaultLabel: "dahili liste",
+        description: "Sırayla gösterilecek kelimeler.",
+      },
+      {
+        name: "duration",
+        type: "number",
+        defaultLabel: "2000",
+        defaultValue: 2000,
+        description: "Her kelimenin süresi (ms).",
+        control: range(250, 6000, 50),
+      },
+      {
+        name: "suffix",
+        type: "string",
+        defaultLabel: '"!"',
+        defaultValue: "!",
+        description: "Kelimenin sonuna eklenen metin.",
+        control: { kind: "text" },
+      },
+      {
+        name: "hue",
+        type: "number",
+        defaultLabel: "350",
+        defaultValue: 350,
+        description: "İlk kelimenin arka plan tonu (0–360).",
+        control: range(0, 360, 1),
+      },
+      {
+        name: "onWordChange",
+        type: "(word: string) => void",
+        defaultLabel: "—",
+        description: "Kelime her değiştiğinde çağrılır.",
+      },
     ],
     preview: { words: ["awesome", "react", "motion", "library", "spark"], duration: 1800 },
   },
@@ -386,7 +544,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Yağmur gibi yukarıdan aşağıya akan renkli çizgiler.",
     Component: ColorRainLines,
     props: [
-      { name: "density", type: "number", defaultLabel: "1", defaultValue: 1, description: "Çizgi sayısı çarpanı (0.2–3). Değişince sahne yeniden kurulur.", control: range(0.2, 3, 0.1) },
+      {
+        name: "density",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Çizgi sayısı çarpanı (0.2–3). Değişince sahne yeniden kurulur.",
+        control: range(0.2, 3, 0.1),
+      },
     ],
   },
   {
@@ -398,7 +563,14 @@ export const showcaseItems: ShowcaseItem[] = [
     description: "Yavaşça yörüngede dönen yıldız alanı.",
     Component: Starfield,
     props: [
-      { name: "density", type: "number", defaultLabel: "1", defaultValue: 1, description: "Yıldız sayısı çarpanı (0.2–3). Değişince sahne yeniden kurulur.", control: range(0.2, 3, 0.1) },
+      {
+        name: "density",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Yıldız sayısı çarpanı (0.2–3). Değişince sahne yeniden kurulur.",
+        control: range(0.2, 3, 0.1),
+      },
     ],
   },
   {
@@ -412,8 +584,22 @@ export const showcaseItems: ShowcaseItem[] = [
     hint: "İmleci hareket ettirerek yakındaki damlaları it.",
     Component: RainScreen,
     props: [
-      { name: "density", type: "number", defaultLabel: "1", defaultValue: 1, description: "Damla, iz ve boncuk miktarı (0.2–2.4). Değişince sahne yeniden kurulur.", control: range(0.2, 2.4, 0.05) },
-      { name: "showCity", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Şehir silüetini gösterir. Anında açılıp kapanır.", control: bool },
+      {
+        name: "density",
+        type: "number",
+        defaultLabel: "1",
+        defaultValue: 1,
+        description: "Damla, iz ve boncuk miktarı (0.2–2.4). Değişince sahne yeniden kurulur.",
+        control: range(0.2, 2.4, 0.05),
+      },
+      {
+        name: "showCity",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Şehir silüetini gösterir. Anında açılıp kapanır.",
+        control: bool,
+      },
       interactiveDoc("İmleç yakındaki damlaları iter."),
     ],
     preview: { density: 1.08, speed: 0.9 },
@@ -428,8 +614,22 @@ export const showcaseItems: ShowcaseItem[] = [
     hint: "İmleci gezdirerek kaynak noktasını değiştir.",
     Component: GravityParticles,
     props: [
-      { name: "particles", type: "number", defaultLabel: "220", defaultValue: 220, description: "Parçacık sayısı.", control: range(20, 800, 10) },
-      { name: "orbits", type: "number", defaultLabel: "7", defaultValue: 7, description: "Çekim kuyusu sayısı (1–20). Değişince sahne yeniden kurulur.", control: range(1, 20, 1) },
+      {
+        name: "particles",
+        type: "number",
+        defaultLabel: "220",
+        defaultValue: 220,
+        description: "Parçacık sayısı.",
+        control: range(20, 800, 10),
+      },
+      {
+        name: "orbits",
+        type: "number",
+        defaultLabel: "7",
+        defaultValue: 7,
+        description: "Çekim kuyusu sayısı (1–20). Değişince sahne yeniden kurulur.",
+        control: range(1, 20, 1),
+      },
       interactiveDoc("Kaynak noktası imleci izler."),
     ],
   },
@@ -444,8 +644,20 @@ export const showcaseItems: ShowcaseItem[] = [
     hint: "İmleci gezdir; basılı tutarak vantilatörü çalıştır.",
     Component: ChillLion,
     props: [
-      { name: "showInstructions", type: "boolean", defaultLabel: "true", defaultValue: true, description: "Aslanın altındaki ipucunu gösterir.", control: bool },
-      { name: "instructions", type: "{ title: string; subtitle?: string }", defaultLabel: "İngilizce metin", description: "İpucu metnini değiştirir (ör. Türkçe sayfa için)." },
+      {
+        name: "showInstructions",
+        type: "boolean",
+        defaultLabel: "true",
+        defaultValue: true,
+        description: "Aslanın altındaki ipucunu gösterir.",
+        control: bool,
+      },
+      {
+        name: "instructions",
+        type: "{ title: string; subtitle?: string }",
+        defaultLabel: "İngilizce metin",
+        description: "İpucu metnini değiştirir (ör. Türkçe sayfa için).",
+      },
       interactiveDoc("İmleç ve basılı tutma ile kontrol."),
     ],
   },

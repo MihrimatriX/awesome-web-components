@@ -1,9 +1,8 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { TAU, pointerPosition, toInt, toNumber } from "../core/utils";
+import { pointerPosition, TAU, toInt, toNumber } from "../core/utils";
 
 export interface FireworksProps extends CanvasEffectProps, InteractiveProps {
   /** Most particles on screen at once. Scaled down by the quality budget on small boxes. @default 100 */
@@ -136,7 +135,8 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
     spawn(pos.x, pos.y);
   };
 
-  canvas.addEventListener("pointerdown", onPointerDown);
+  const events = new AbortController();
+  canvas.addEventListener("pointerdown", onPointerDown, { signal: events.signal });
   ctx.fillStyle = "#222";
   ctx.fillRect(0, 0, w, h);
 
@@ -157,7 +157,7 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
 
     ctx.save();
     ctx.translate(cx, cy);
-    particles.forEach((particle) => particle.step());
+    for (const particle of particles) particle.step();
     ctx.restore();
   };
 
@@ -167,40 +167,34 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
 
   return () => {
     stop();
-    canvas.removeEventListener("pointerdown", onPointerDown);
+    events.abort();
   };
 };
 
 /** Fireworks that launch on their own and on click / tap. */
-export const Fireworks = forwardRef<HTMLDivElement, FireworksProps>(
-  function Fireworks(
-    {
-      particles = 100,
-      autoLaunch = true,
-      interactive = true,
-      burstSize = 1,
-      speed = 1,
-      ...rest
-    },
-    ref,
-  ) {
-    const options: FireworksOptions = {
-      particles: toInt(particles, 100, 1, 1000),
-      autoLaunch: Boolean(autoLaunch),
-      interactive: Boolean(interactive),
-      burstSize: toInt(burstSize, 1, 1, 20),
-      speed: toNumber(speed, 1, 0, 3),
-    };
+export function Fireworks({
+  particles = 100,
+  autoLaunch = true,
+  interactive = true,
+  burstSize = 1,
+  speed = 1,
+  ...rest
+}: FireworksProps) {
+  const options: FireworksOptions = {
+    particles: toInt(particles, 100, 1, 1000),
+    autoLaunch: Boolean(autoLaunch),
+    interactive: Boolean(interactive),
+    burstSize: toInt(burstSize, 1, 1, 20),
+    speed: toNumber(speed, 1, 0, 4),
+  };
 
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupFireworks}
-        options={options}
-        defaultHeight={360}
-        label="Fireworks animation"
-      />
-    );
-  },
-);
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupFireworks}
+      options={options}
+      defaultHeight={360}
+      label="Fireworks animation"
+    />
+  );
+}
