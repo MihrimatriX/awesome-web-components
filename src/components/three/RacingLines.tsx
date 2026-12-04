@@ -1,15 +1,7 @@
 "use client";
 
-import { forwardRef } from "react";
-import {
-  BoxGeometry,
-  Mesh,
-  PerspectiveCamera,
-  Scene,
-  ShaderMaterial,
-  type IUniform,
-} from "three";
-import { ThreeHost, disposeObject3D, type ThreeSetup } from "../core/ThreeHost";
+import { BoxGeometry, type IUniform, Mesh, PerspectiveCamera, Scene, ShaderMaterial } from "three";
+import { disposeObject3D, ThreeHost, type ThreeSetup } from "../core/ThreeHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
 import { clamp, pointerPosition, rand, toInt } from "../core/utils";
 
@@ -84,13 +76,7 @@ const PLANE_OFFSET = 230;
 const SPEED_NORMAL = 4;
 const SPEED_FAST = 34;
 
-const setupRacing: ThreeSetup<RacingOptions> = ({
-  host,
-  renderer,
-  options,
-  onResize,
-  loop,
-}) => {
+const setupRacing: ThreeSetup<RacingOptions> = ({ host, renderer, options, onResize, loop }) => {
   const { rows, cols } = options();
   let isPointerDown = false;
   const mouse = { x: 0, y: 0 };
@@ -168,11 +154,12 @@ const setupRacing: ThreeSetup<RacingOptions> = ({
     mouse.y = 0;
   };
 
-  host.addEventListener("pointerdown", onPointerDown);
-  host.addEventListener("pointerup", onPointerUp);
-  host.addEventListener("pointercancel", onPointerLeave);
-  host.addEventListener("pointerleave", onPointerLeave);
-  host.addEventListener("pointermove", onPointerMove);
+  const events = new AbortController();
+  host.addEventListener("pointerdown", onPointerDown, { signal: events.signal });
+  host.addEventListener("pointerup", onPointerUp, { signal: events.signal });
+  host.addEventListener("pointercancel", onPointerLeave, { signal: events.signal });
+  host.addEventListener("pointerleave", onPointerLeave, { signal: events.signal });
+  host.addEventListener("pointermove", onPointerMove, { signal: events.signal });
 
   const step = () => {
     speed += ((isPointerDown ? SPEED_FAST : SPEED_NORMAL) - speed) * 0.05;
@@ -194,11 +181,7 @@ const setupRacing: ThreeSetup<RacingOptions> = ({
 
       const { uniforms } = data;
       uniforms.distanceZ.value = clamp(1 - Math.abs(data.posZ) / allDepth, 0.05, 1.2);
-      uniforms.distanceX.value = clamp(
-        1 - Math.abs(mesh.position.x) / (allWidth / 2),
-        0.12,
-        1,
-      );
+      uniforms.distanceX.value = clamp(1 - Math.abs(mesh.position.x) / (allWidth / 2), 0.12, 1);
       uniforms.speed.value = currentSpeed;
 
       const color = isPointerDown ? data.fast : data.slow;
@@ -222,36 +205,34 @@ const setupRacing: ThreeSetup<RacingOptions> = ({
 
   return () => {
     stop();
-    host.removeEventListener("pointerdown", onPointerDown);
-    host.removeEventListener("pointerup", onPointerUp);
-    host.removeEventListener("pointercancel", onPointerLeave);
-    host.removeEventListener("pointerleave", onPointerLeave);
-    host.removeEventListener("pointermove", onPointerMove);
+    events.abort();
     disposeObject3D(scene);
     geometry.dispose();
   };
 };
 
 /** A Three.js tunnel of glowing boxes. Drag to steer, hold to speed up. */
-export const RacingLines = forwardRef<HTMLDivElement, RacingLinesProps>(
-  function RacingLines({ rows = 14, cols = 16, interactive = true, ...rest }, ref) {
-    const options: RacingOptions = {
-      rows: toInt(rows, 14, 2, 40),
-      cols: toInt(cols, 16, 2, 40),
-      interactive: Boolean(interactive),
-    };
+export function RacingLines({
+  rows = 14,
+  cols = 16,
+  interactive = true,
+  ...rest
+}: RacingLinesProps) {
+  const options: RacingOptions = {
+    rows: toInt(rows, 14, 2, 40),
+    cols: toInt(cols, 16, 2, 40),
+    interactive: Boolean(interactive),
+  };
 
-    return (
-      <ThreeHost
-        {...rest}
-        ref={ref}
-        setup={setupRacing}
-        resetKey={`${options.rows}x${options.cols}`}
-        options={options}
-        defaultHeight={360}
-        surfaceClassName="aw-racing-lines"
-        label="Three.js racing lines tunnel"
-      />
-    );
-  },
-);
+  return (
+    <ThreeHost
+      {...rest}
+      setup={setupRacing}
+      resetKey={`${options.rows}x${options.cols}`}
+      options={options}
+      defaultHeight={360}
+      surfaceClassName="mxac-racing-lines"
+      label="Three.js racing lines tunnel"
+    />
+  );
+}

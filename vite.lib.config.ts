@@ -1,27 +1,12 @@
-import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { componentStyles } from "./src/components/core/styles";
-
-const OUT_DIR = "lib";
-
-// Optional static stylesheet for SSR pages that want the CSS in the first paint.
-// Components still inject the same rules at runtime, so importing it is never required.
-function cssFilePlugin(): Plugin {
-  return {
-    name: "mxac-styles-css",
-    closeBundle() {
-      writeFileSync(resolve(OUT_DIR, "styles.css"), componentStyles.trimStart());
-    },
-  };
-}
+import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react(), cssFilePlugin()],
+  plugins: [react()],
   publicDir: false,
   build: {
-    outDir: OUT_DIR,
+    outDir: "lib",
     emptyOutDir: true,
     sourcemap: true,
     minify: false,

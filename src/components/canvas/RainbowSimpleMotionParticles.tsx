@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU, toInt, toNumber } from "../core/utils";
@@ -17,13 +16,7 @@ interface MotionOptions {
   dotSize: number;
 }
 
-const setupMotion: CanvasSetup<MotionOptions> = ({
-  loop,
-  ctx,
-  width: w,
-  height: h,
-  options,
-}) => {
+const setupMotion: CanvasSetup<MotionOptions> = ({ loop, ctx, width: w, height: h, options }) => {
   let tick = 0;
   const fx = (t: number) => w / 2 + (w / 3) * Math.sin(t);
   const fy = (t: number) => h / 2 + (h / 3) * Math.sin(2 * t);
@@ -42,30 +35,21 @@ const setupMotion: CanvasSetup<MotionOptions> = ({
       const rapport = i / count;
       ctx.fillStyle = `hsl(${rapport * 360}, 80%, 50%)`;
       ctx.beginPath();
-      ctx.arc(
-        fx(tick + rapport * TAU),
-        fy(tick + rapport * Math.PI),
-        dotSize,
-        0,
-        TAU,
-      );
+      ctx.arc(fx(tick + rapport * TAU), fy(tick + rapport * Math.PI), dotSize, 0, TAU);
       ctx.fill();
     }
   });
 };
 
 /** Rainbow dots chasing each other along a figure-eight. Very light on the CPU. */
-export const RainbowSimpleMotionParticles = forwardRef<
-  HTMLDivElement,
-  RainbowSimpleMotionParticlesProps
->(function RainbowSimpleMotionParticles(
-  { particles = 120, dotSize = 2, ...rest },
-  ref,
-) {
+export function RainbowSimpleMotionParticles({
+  particles = 120,
+  dotSize = 2,
+  ...rest
+}: RainbowSimpleMotionParticlesProps) {
   return (
     <CanvasHost
       {...rest}
-      ref={ref}
       setup={setupMotion}
       options={{
         particles: toInt(particles, 120, 1, 1000),
@@ -75,4 +59,4 @@ export const RainbowSimpleMotionParticles = forwardRef<
       label="Rainbow particles on a looping path"
     />
   );
-});
+}

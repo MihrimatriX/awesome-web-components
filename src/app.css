@@ -15,12 +15,7 @@
   --header-h: 64px;
   color: var(--ink);
   background: var(--bg);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: geometricPrecision;
 }
@@ -61,9 +56,7 @@ button {
 }
 
 code {
-  font-family:
-    ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
-    monospace;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
 .app-shell {
@@ -432,7 +425,9 @@ code {
 .live-preview[data-viewport="tablet"] .live-preview-frame,
 .live-preview[data-viewport="mobile"] .live-preview-frame {
   border-radius: 10px;
-  box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(0, 0, 0, 0.12);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 10px 30px rgba(0, 0, 0, 0.12);
 }
 
 .preview-toolbar {
@@ -440,6 +435,13 @@ code {
   flex-wrap: wrap;
   gap: 8px 18px;
   margin-bottom: 10px;
+}
+
+fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .segmented {
@@ -450,7 +452,9 @@ code {
 }
 
 .segmented-label {
+  float: left;
   margin-right: 4px;
+  padding: 0;
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 650;
@@ -591,8 +595,7 @@ code {
 
 .type-pill {
   color: var(--accent);
-  font-family:
-    ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: 0.74rem;
 }
 

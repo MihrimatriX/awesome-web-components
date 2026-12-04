@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { TAU, toInt } from "../core/utils";
@@ -115,10 +114,7 @@ const setupGrid: CanvasSetup<GridOptions> = ({
       ctx.moveTo(x1 * gridSide + jitter(), y1 * gridSide + jitter());
 
       for (let j = 1; j < OPTS.lineMidPoints - 1; j += 1) {
-        ctx.lineTo(
-          (x1 + dx * j) * gridSide + jitter(),
-          (y1 + dy * j) * gridSide + jitter(),
-        );
+        ctx.lineTo((x1 + dx * j) * gridSide + jitter(), (y1 + dy * j) * gridSide + jitter());
       }
 
       ctx.lineTo(x2 * gridSide + jitter(), y2 * gridSide + jitter());
@@ -147,8 +143,7 @@ const setupGrid: CanvasSetup<GridOptions> = ({
 
     ctx.save();
     const scaleFactor =
-      1 +
-      Math.sin(tick * OPTS.gridScalingInputMultiplier) * OPTS.gridScalingMultiplier;
+      1 + Math.sin(tick * OPTS.gridScalingInputMultiplier) * OPTS.gridScalingMultiplier;
     ctx.translate(centerX, centerY);
     ctx.rotate(tick * OPTS.gridRotationVel);
     ctx.scale(scaleFactor, scaleFactor);
@@ -165,17 +160,14 @@ const setupGrid: CanvasSetup<GridOptions> = ({
 };
 
 /** Electric rainbow lines crawling a rotating hexagonal grid. */
-export const RainbowGrid = forwardRef<HTMLDivElement, RainbowGridProps>(
-  function RainbowGrid({ lines = 44, ...rest }, ref) {
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupGrid}
-        options={{ lines: toInt(lines, 44, 6, 300) }}
-        defaultHeight={340}
-        label="Rotating rainbow grid animation"
-      />
-    );
-  },
-);
+export function RainbowGrid({ lines = 44, ...rest }: RainbowGridProps) {
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupGrid}
+      options={{ lines: toInt(lines, 44, 6, 300) }}
+      defaultHeight={340}
+      label="Rotating rainbow grid animation"
+    />
+  );
+}

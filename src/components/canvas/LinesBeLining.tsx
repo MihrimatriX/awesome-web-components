@@ -1,6 +1,5 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
 import { toNumber } from "../core/utils";
@@ -25,13 +24,7 @@ interface Rect {
   y: number;
 }
 
-const setupLines: CanvasSetup<LinesOptions> = ({
-  loop,
-  ctx,
-  width: w,
-  height: h,
-  options,
-}) => {
+const setupLines: CanvasSetup<LinesOptions> = ({ loop, ctx, width: w, height: h, options }) => {
   let frame = 0;
   const rects: Rect[] = [];
   const baseProb = Math.max(0.0002 * (h + w), 0.28);
@@ -83,17 +76,14 @@ const setupLines: CanvasSetup<LinesOptions> = ({
 };
 
 /** A stream of colourful horizontal lines. */
-export const LinesBeLining = forwardRef<HTMLDivElement, LinesBeLiningProps>(
-  function LinesBeLining({ density = 1, ...rest }, ref) {
-    return (
-      <CanvasHost
-        {...rest}
-        ref={ref}
-        setup={setupLines}
-        options={{ density: toNumber(density, 1, 0.2, 3) }}
-        defaultHeight={320}
-        label="Colourful horizontal line stream"
-      />
-    );
-  },
-);
+export function LinesBeLining({ density = 1, ...rest }: LinesBeLiningProps) {
+  return (
+    <CanvasHost
+      {...rest}
+      setup={setupLines}
+      options={{ density: toNumber(density, 1, 0.2, 3) }}
+      defaultHeight={320}
+      label="Colourful horizontal line stream"
+    />
+  );
+}

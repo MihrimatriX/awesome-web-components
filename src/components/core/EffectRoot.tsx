@@ -1,18 +1,11 @@
 "use client";
 
-import {
-  forwardRef,
-  useInsertionEffect,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
-import { COMPONENT_ROOT_CLASS } from "./classNames";
-import { ensureComponentStyles } from "./styles";
+import type { CSSProperties, ReactNode } from "react";
+import { componentStyles } from "./styles";
 import type { BaseProps } from "./types";
-import { cssSize, cx } from "./utils";
+import { COMPONENT_ROOT_CLASS, cssSize, cx } from "./utils";
 
-export interface EffectRootProps
-  extends Omit<BaseProps, "paused" | "respectReducedMotion"> {
+export interface EffectRootProps extends Omit<BaseProps, "paused" | "respectReducedMotion"> {
   /** Height used when the caller passes none. */
   defaultHeight: number;
   /** Announced to screen readers unless the caller passes aria-label or decorative. */
@@ -28,63 +21,57 @@ type SizeMode = "height" | "ratio" | "fill";
 
 function sizeMode(fill?: boolean, aspectRatio?: number | string): SizeMode {
   if (fill) return "fill";
-  if (aspectRatio !== undefined && aspectRatio !== null && aspectRatio !== "")
-    return "ratio";
+  if (aspectRatio !== undefined && aspectRatio !== "") return "ratio";
   return "height";
 }
 
 /**
  * The root `<div>` every component renders. It owns sizing (height, aspect ratio
- * or fill-parent), the accessible name, prop pass-through and style injection,
- * so individual components only draw their content.
+ * or fill-parent), the accessible name, prop pass-through and the stylesheet, so
+ * individual components only draw their content.
  */
-export const EffectRoot = forwardRef<HTMLDivElement, EffectRootProps>(
-  function EffectRoot(
-    {
-      defaultHeight,
-      label,
-      cssVars,
-      motionAlways,
-      height,
-      aspectRatio,
-      fill,
-      minHeight,
-      decorative,
-      className,
-      style,
-      children,
-      role,
-      "aria-label": ariaLabel,
-      ...rest
-    },
-    ref,
-  ) {
-    // Inserted before layout effects run and never on the server, so importing a
-    // component has no side effects and SSR output stays clean.
-    useInsertionEffect(ensureComponentStyles, []);
+export function EffectRoot({
+  defaultHeight,
+  label,
+  cssVars,
+  motionAlways,
+  height,
+  aspectRatio,
+  fill,
+  minHeight,
+  decorative,
+  className,
+  style,
+  children,
+  role,
+  "aria-label": ariaLabel,
+  ...rest
+}: EffectRootProps) {
+  const mode = sizeMode(fill, aspectRatio);
+  const sizeStyle = {
+    "--mxac-component-height": mode === "height" ? cssSize(height ?? defaultHeight) : undefined,
+    "--mxac-min-height": cssSize(minHeight),
+    aspectRatio: mode === "ratio" ? aspectRatio : undefined,
+  };
 
-    const mode = sizeMode(fill, aspectRatio);
-    const sizeStyle: Record<string, string | number | undefined> = {
-      "--mxac-component-height":
-        mode === "height" ? cssSize(height ?? defaultHeight) : undefined,
-      "--mxac-min-height": cssSize(minHeight),
-      aspectRatio: mode === "ratio" ? aspectRatio : undefined,
-    };
+  const a11y = decorative
+    ? { role: "presentation", "aria-hidden": true }
+    : { role: role ?? "img", "aria-label": ariaLabel ?? label };
 
-    return (
-      <div
-        {...rest}
-        ref={ref}
-        className={cx(COMPONENT_ROOT_CLASS, className)}
-        data-mxac-size={mode}
-        data-mxac-motion={motionAlways ? "always" : undefined}
-        style={{ ...sizeStyle, ...cssVars, ...style } as CSSProperties}
-        role={decorative ? "presentation" : (role ?? "img")}
-        aria-label={decorative ? undefined : (ariaLabel ?? label)}
-        aria-hidden={decorative ? true : rest["aria-hidden"]}
-      >
-        {children}
-      </div>
-    );
-  },
-);
+  return (
+    <div
+      {...rest}
+      {...a11y}
+      className={cx(COMPONENT_ROOT_CLASS, className)}
+      data-mxac-size={mode}
+      data-mxac-motion={motionAlways ? "always" : undefined}
+      style={{ ...sizeStyle, ...cssVars, ...style } as CSSProperties}
+    >
+      {/* React hoists this into <head> once per document, during SSR too. */}
+      <style href="mxac-styles" precedence="mxac">
+        {componentStyles}
+      </style>
+      {children}
+    </div>
+  );
+}

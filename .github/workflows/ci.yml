@@ -12,14 +12,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
-      # Typecheck + demo site build
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
-      # npm package: ESM, CJS, declarations, styles.css
       - run: npm run build:lib
       - run: npm pack --dry-run

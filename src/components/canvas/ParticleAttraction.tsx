@@ -1,13 +1,10 @@
 "use client";
 
-import { forwardRef } from "react";
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
 import { pointerPosition, toInt } from "../core/utils";
 
-export interface ParticleAttractionProps
-  extends CanvasEffectProps,
-    InteractiveProps {
+export interface ParticleAttractionProps extends CanvasEffectProps, InteractiveProps {
   /** Particle count, scaled by the quality budget. @default 220 */
   particles?: number;
 }
@@ -38,10 +35,7 @@ const setupAttraction: CanvasSetup<AttractionOptions> = ({
 
   const reset = (particle: Particle) => {
     particle.x = Math.random() * w;
-    particle.y =
-      Math.random() < cy / h
-        ? (-Math.random() * h) / 2
-        : h + (Math.random() * h) / 2;
+    particle.y = Math.random() < cy / h ? (-Math.random() * h) / 2 : h + (Math.random() * h) / 2;
     return particle;
   };
 
@@ -56,9 +50,10 @@ const setupAttraction: CanvasSetup<AttractionOptions> = ({
     cy = h / 2;
   };
 
-  canvas.addEventListener("pointermove", onPointer);
-  canvas.addEventListener("pointerdown", onPointer);
-  canvas.addEventListener("pointerleave", onPointerLeave);
+  const events = new AbortController();
+  canvas.addEventListener("pointermove", onPointer, { signal: events.signal });
+  canvas.addEventListener("pointerdown", onPointer, { signal: events.signal });
+  canvas.addEventListener("pointerleave", onPointerLeave, { signal: events.signal });
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
 
@@ -90,21 +85,19 @@ const setupAttraction: CanvasSetup<AttractionOptions> = ({
 
   return () => {
     stop();
-    canvas.removeEventListener("pointermove", onPointer);
-    canvas.removeEventListener("pointerdown", onPointer);
-    canvas.removeEventListener("pointerleave", onPointerLeave);
+    events.abort();
   };
 };
 
 /** Colourful particles pulled towards the pointer (or the centre). */
-export const ParticleAttraction = forwardRef<
-  HTMLDivElement,
-  ParticleAttractionProps
->(function ParticleAttraction({ particles = 220, interactive = true, ...rest }, ref) {
+export function ParticleAttraction({
+  particles = 220,
+  interactive = true,
+  ...rest
+}: ParticleAttractionProps) {
   return (
     <CanvasHost
       {...rest}
-      ref={ref}
       setup={setupAttraction}
       options={{
         particles: toInt(particles, 220, 10, 1500),
@@ -114,4 +107,4 @@ export const ParticleAttraction = forwardRef<
       label="Particles attracted to the pointer"
     />
   );
-});
+}

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 function seoFilesPlugin(siteUrl: string): Plugin {
   const origin = siteUrl.replace(/\/$/, "");
@@ -39,5 +39,7 @@ export default defineConfig(({ mode }) => {
     // GitHub Pages serves under /<repo>/, so the base follows the site URL's path.
     base: new URL(siteUrl).pathname.replace(/\/?$/, "/"),
     plugins: [react(), seoFilesPlugin(siteUrl)],
+    // three.js alone is ~530 kB; it is already split into its own lazy chunk.
+    build: { chunkSizeWarningLimit: 600 },
   };
 });

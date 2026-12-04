@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes } from "react";
+import type { CSSProperties, HTMLAttributes, Ref } from "react";
 
 /** A number is read as pixels; a string is any CSS length (`"50vh"`, `"clamp(240px, 40vw, 420px)"`). */
 export type CssSize = number | string;
@@ -49,6 +49,7 @@ type NativeDivProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "style">
 
 /** Props every component in the library accepts. Unknown props (id, data-*, aria-*, event handlers) go to the root `<div>`. */
 export interface BaseProps extends SizeProps, MotionProps, NativeDivProps {
+  ref?: Ref<HTMLDivElement>;
   /** Extra class on the root element. Library styles stay scoped under `.mxac-root`. */
   className?: string;
   /** Inline styles and CSS variables for the root element. */
