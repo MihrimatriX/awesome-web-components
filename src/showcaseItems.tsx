@@ -144,7 +144,7 @@ export const motionPropDocs: PropDoc[] = [
     defaultLabel: "1",
     defaultValue: 1,
     description:
-      "Hız çarpanı. Değiştirmek animasyonu sıfırlamaz; 120 Hz ekranda da aynı hızda oynar.",
+      "Hız çarpanı (0 dondurur). Değiştirmek animasyonu sıfırlamaz; 120 Hz ekranda da aynı hızda oynar.",
     control: range(0, 4, 0.05),
   },
   {
@@ -153,7 +153,7 @@ export const motionPropDocs: PropDoc[] = [
     defaultLabel: '"auto"',
     defaultValue: "auto",
     description:
-      "Parçacık ve piksel yoğunluğu bütçesi. auto, küçük kutularda (telefon) otomatik düşürür.",
+      "Parçacık ve piksel yoğunluğu bütçesi. auto, telefonda ve tam ekran 4K yüzeylerde otomatik düşürür.",
     control: { kind: "select", options: ["auto", "low", "medium", "high"] },
   },
   pausedDoc,
@@ -335,7 +335,7 @@ export const showcaseItems: ShowcaseItem[] = [
         type: "number",
         defaultLabel: "1",
         defaultValue: 1,
-        description: "Çizgi doğma sıklığı çarpanı (0.2–3).",
+        description: "Çizgi doğma sıklığı çarpanı (0.2–3). Temel sıklık kutu yüksekliğini izler.",
         control: range(0.2, 3, 0.1),
       },
     ],
