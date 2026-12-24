@@ -28,6 +28,9 @@ React 19 veya üstü gerekir. `three` yalnızca `ChillLion` ve `RacingLines` iç
 gerekir ama peer dependency olarak kurulmalıdır. Bundler kullanmadığın bileşenleri ağaçtan atar; sadece
 `Campfire` kullanan bir sayfanın paketine Three.js girmez.
 
+Tarayıcı olarak container query birimlerini (`cqw` / `cqh`) destekleyen sürümler
+gerekir: Chrome / Edge 105+, Safari 16+, Firefox 110+.
+
 Paketi kullanmak istemezsen `src/components/` klasörünü projene kopyalayabilirsin.
 Dosyalar `.tsx`; Vite, Next.js ve TypeScript destekleyen her bundler doğrudan
 derler.
@@ -70,7 +73,8 @@ var:
 
 `minHeight` varsayılan olarak `160px` (`fill` modunda `0`). İçerik (rakamlar,
 yazılar, kamp ateşi, aslan sahnesi) hem genişliğe hem yüksekliğe göre ölçeklenir,
-alçak ve geniş bir şeritte de, dikey bir telefon kutusunda da sığar.
+alçak ve geniş bir şeritte de, dikey bir telefon kutusunda da sığar. Büyük bir
+kutuda içerik de büyür; saat ve kelimelerin üst boyut sınırı yoktur.
 
 ```tsx
 <section style={{ position: "relative", height: "100svh" }}>
@@ -98,7 +102,7 @@ Canvas ve Three.js bileşenleri ayrıca şunları alır:
 
 | Prop          | Tip                                     | Varsayılan | Açıklama                                                                                        |
 | ------------- | --------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------- |
-| `speed`       | `number`                                | `1`        | Hız çarpanı (0–4). Değiştirmek animasyonu sıfırlamaz.                                           |
+| `speed`       | `number`                                | `1`        | Hız çarpanı (0–4, 0 dondurur). Değiştirmek animasyonu sıfırlamaz.                               |
 | `quality`     | `"auto" \| "low" \| "medium" \| "high"` | `"auto"`   | Parçacık sayısı ve piksel yoğunluğu bütçesi. `auto` küçük kutularda (telefon) otomatik düşürür. |
 | `interactive` | `boolean`                               | `true`     | İmleç / dokunma tepkisi (etkileşimli olanlarda).                                                |
 
@@ -147,10 +151,20 @@ const turkish: ChillLionProps["instructions"] = {
 
 ## Performans ve erişilebilirlik
 
-- Ekrandan çıkan animasyon durur, geri gelince devam eder.
-- Kutu boyutu değişince sahne bir kare içinde yeniden kurulur (pencere kenarını
-  sürüklerken tek tek değil).
-- `quality="auto"` küçük kutularda parçacık sayısını ve DPR'ı düşürür.
+- Sahne, kutu ekrana yaklaşınca kurulur; uzun bir sayfa kimsenin inmediği
+  animasyonların (ve WebGL context'lerinin) bedelini ödemez.
+- Ekrandan çıkan veya duraklatılan animasyon hiç kare istemez, geri gelince devam
+  eder. CSS animasyonları da durur.
+- Yavaş cihazda animasyon kare atlamak yerine yavaşlar; telafi adımları üst üste
+  binip sayfayı kilitlemez.
+- Kutu boyutu değişirken son kare oranı bozulmadan ölçeklenir, boyut oturunca sahne bir
+  kez yeniden kurulur. Mobilde URL çubuğunun kayması sahneyi sıfırlamaz.
+- `quality="auto"` küçük kutularda parçacık sayısını ve DPR'ı düşürür, tam ekran 4K /
+  retina yüzeylerde toplam piksel sayısını sınırlar.
+- İmleci izleyen bileşenlerde yatay sürükleme efekte gider, dikey kaydırma sayfada
+  kalır; telefonda sayfa takılmaz.
+- "Hareketi azalt" açıkken veya `paused` başlatıldığında boş kutu değil, tamamlanmış bir
+  kare görünür.
 - `DigitalClock3D` eğilmesini CSS değişkeniyle yapar; fare hareketi React render'ı
   tetiklemez. Sayfadaki bütün saatler tek bir zamanlayıcıyı paylaşır.
 - WebGL yoksa Three.js bileşenleri hata fırlatmaz, arka plan rengini gösterir.
