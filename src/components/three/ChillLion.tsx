@@ -13,7 +13,7 @@ import {
 } from "three";
 import { disposeObject3D, ThreeHost, type ThreeSetup } from "../core/ThreeHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { clamp, mapRange, pointerPosition } from "../core/utils";
+import { clamp, mapRange, pointerOffset } from "../core/utils";
 import { createLionModel } from "./lionModel";
 
 export interface ChillLionInstructions {
@@ -41,9 +41,13 @@ const FAN_TARGET = new Vector3(0, 80, 60);
 const CAMERA_DISTANCE = 680;
 // Horizontal room the lion and the fan need; narrower boxes pull the camera back.
 const DESIGN_ASPECT = 1.25;
+// Every movement eases out well within this many steps (6 seconds) of the last input.
+const SETTLE_STEPS = 360;
 
-const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options, onResize, loop }) => {
+const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options }) => {
   let blowing = false;
+  let quietSteps = 0;
+  let changed = true;
   let windTime = 0;
   // Fan rests to the right of the lion, facing it, until the pointer takes over.
   const restPointer = { x: 130, y: 10 };
@@ -93,20 +97,21 @@ const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options, onResize,
   const lion = createLionModel();
   scene.add(lion.root, lion.fan);
 
-  onResize((width, height) => {
+  const resize = (width: number, height: number) => {
     const aspect = width / height;
+    changed = true;
     camera.aspect = aspect;
     // Portrait boxes (phones) would crop the fan; back the camera off instead.
     camera.position.z = CAMERA_DISTANCE * Math.max(1, DESIGN_ASPECT / aspect);
     camera.updateProjectionMatrix();
-  });
+  };
 
   const updatePointer = (event: PointerEvent) => {
     if (!options().interactive) return;
-    const pos = pointerPosition(event, host);
-    const rect = host.getBoundingClientRect();
-    mouse.x = mapRange(pos.x, 0, Math.max(1, rect.width), -200, 200);
-    mouse.y = mapRange(pos.y, 0, Math.max(1, rect.height), -200, 200);
+    const offset = pointerOffset(event, host);
+    mouse.x = offset.x * 200;
+    mouse.y = offset.y * 200;
+    quietSteps = 0;
   };
   const onPointerDown = (event: PointerEvent) => {
     if (!options().interactive) return;
@@ -115,9 +120,10 @@ const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options, onResize,
   };
   const onPointerUp = () => {
     blowing = false;
+    quietSteps = 0;
   };
   const onPointerLeave = () => {
-    blowing = false;
+    onPointerUp();
     Object.assign(mouse, restPointer);
   };
 
@@ -129,6 +135,11 @@ const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options, onResize,
   host.addEventListener("pointerleave", onPointerLeave, { signal: events.signal });
 
   const step = () => {
+    // A lion that has come to rest looks the same every frame, so stop drawing it.
+    quietSteps = blowing ? 0 : quietSteps + 1;
+    if (quietSteps > SETTLE_STEPS) return;
+    changed = true;
+
     lion.fan.lookAt(FAN_TARGET);
     lion.fan.position.x += (mapRange(mouse.x, -200, 200, -250, 250) - lion.fan.position.x) / 10;
     lion.fan.position.y += (mapRange(mouse.y, -200, 200, 250, -250) - lion.fan.position.y) / 10;
@@ -226,12 +237,20 @@ const setupLion: ThreeSetup<LionOptions> = ({ host, renderer, options, onResize,
     }
   };
 
-  const stop = loop(step, () => renderer.render(scene, camera));
-
-  return () => {
-    stop();
-    events.abort();
-    disposeObject3D(scene);
+  return {
+    step,
+    render: () => {
+      if (!changed) return;
+      changed = false;
+      renderer.render(scene, camera);
+    },
+    resize,
+    // Lets the fan reach its resting place before the first frame.
+    warmup: 90,
+    dispose: () => {
+      events.abort();
+      disposeObject3D(scene);
+    },
   };
 };
 
@@ -252,6 +271,7 @@ export function ChillLion({
       setup={setupLion}
       options={{ interactive: Boolean(interactive) }}
       rendererOptions={RENDERER_OPTIONS}
+      followsPointer={Boolean(interactive)}
       defaultHeight={360}
       surfaceClassName="mxac-chill-lion"
       label="Interactive Three.js lion and fan"

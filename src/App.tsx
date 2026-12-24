@@ -329,6 +329,12 @@ export default function App() {
     } else if (itemBox.bottom > listBox.bottom) {
       list.scrollTop += itemBox.bottom - listBox.bottom;
     }
+    // On narrow screens the list is a horizontal strip.
+    if (itemBox.left < listBox.left) {
+      list.scrollLeft -= listBox.left - itemBox.left;
+    } else if (itemBox.right > listBox.right) {
+      list.scrollLeft += itemBox.right - listBox.right;
+    }
   }, [selectedItem.slug]);
 
   useEffect(() => {
@@ -385,7 +391,7 @@ export default function App() {
         <section className="hero-panel">
           <h1>Seç, izle, yerleştir.</h1>
           <p>
-            {showcaseItems.length} animasyonlu React bileşeni. Soldan birini seç, ayarlarını
+            {showcaseItems.length} animasyonlu React bileşeni. Katalogdan birini seç, ayarlarını
             değiştir, telefon ve tablet genişliğinde dene, kodu kopyala. CSS import etmen gerekmez;
             bileşen konduğu kutuya uyar.
           </p>

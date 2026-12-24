@@ -4,21 +4,30 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { type Object3D, WebGLRenderer, type WebGLRendererParameters } from "three";
 import { EffectRoot, type EffectRootProps } from "./EffectRoot";
 import { useLatest, useMotionPaused } from "./hooks";
-import { runLoop } from "./loop";
+import { type Loop, runLoop } from "./loop";
+import { observeResize, observeVisibility } from "./observe";
 import type { CanvasEffectProps } from "./types";
-import { observeElementResize, renderBudget, toNumber } from "./utils";
+import { cx, renderBudget, toNumber } from "./utils";
 
 export interface ThreeEnv<O> {
   host: HTMLDivElement;
   renderer: WebGLRenderer;
   options: () => O;
-  /** Called with the new CSS pixel size whenever the box resizes (and once at start). */
-  onResize: (callback: (width: number, height: number) => void) => void;
-  /** Starts the loop: `step` runs at 60 steps/s × speed, `render` once per frame after the steps. */
-  loop: (step: () => void, render: () => void) => () => void;
 }
 
-export type ThreeSetup<O> = (env: ThreeEnv<O>) => () => void;
+export interface ThreeScene {
+  /** Runs at 60 steps/s × speed. */
+  step: () => void;
+  /** Runs once per frame after the steps, and after every resize. */
+  render: () => void;
+  /** Called with the new CSS pixel size before the first frame and whenever the box resizes. */
+  resize: (width: number, height: number) => void;
+  /** Steps to run before the first frame. */
+  warmup?: number;
+  dispose: () => void;
+}
+
+export type ThreeSetup<O> = (env: ThreeEnv<O>) => ThreeScene;
 
 export interface ThreeHostProps<O>
   extends CanvasEffectProps,
@@ -28,6 +37,8 @@ export interface ThreeHostProps<O>
   resetKey?: string;
   rendererOptions?: WebGLRendererParameters;
   surfaceClassName: string;
+  /** The scene follows the pointer: sideways drags reach it, vertical ones still scroll. */
+  followsPointer?: boolean;
   children?: ReactNode;
 }
 
@@ -53,6 +64,7 @@ export function ThreeHost<O>({
   resetKey = "",
   rendererOptions,
   surfaceClassName,
+  followsPointer,
   paused,
   respectReducedMotion,
   speed,
@@ -61,12 +73,10 @@ export function ThreeHost<O>({
   ...rootProps
 }: ThreeHostProps<O>) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const motionPaused = useMotionPaused(paused, respectReducedMotion);
-  const live = useLatest({
-    options,
-    paused: motionPaused,
-    speed: toNumber(speed, 1, 0, 4),
-  });
+  const loopRef = useRef<Loop | null>(null);
+  const speedValue = toNumber(speed, 1, 0, 4);
+  const moving = !useMotionPaused(paused, respectReducedMotion) && speedValue > 0;
+  const live = useLatest({ options, moving, speed: speedValue });
   const rendererOptionsRef = useLatest(rendererOptions);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new resetKey must rebuild the scene
@@ -74,68 +84,100 @@ export function ThreeHost<O>({
     const host = hostRef.current;
     if (!host) return undefined;
 
-    // No WebGL (old device, blocked GPU): keep the styled background instead of throwing.
-    let renderer: WebGLRenderer;
-    try {
-      renderer = new WebGLRenderer({ antialias: true, ...rendererOptionsRef.current });
-    } catch {
-      return undefined;
-    }
-    host.appendChild(renderer.domElement);
+    let visible = false;
+    let started = false;
+    let refit: () => void = () => {};
+    let disposeScene: () => void = () => {};
 
-    const resizeCallbacks: Array<(width: number, height: number) => void> = [];
-    let loopConfig: { step: () => void; render: () => void } | null = null;
-    let stopLoop: (() => void) | null = null;
+    const start = () => {
+      started = true;
 
-    const resize = () => {
-      const rect = host.getBoundingClientRect();
-      const width = Math.max(1, Math.round(rect.width));
-      const height = Math.max(1, Math.round(rect.height));
-      renderer.setPixelRatio(renderBudget(quality, width, height).dpr);
-      renderer.setSize(width, height, false);
-      for (const callback of resizeCallbacks) callback(width, height);
-      // setSize clears the drawing buffer; redraw so a paused scene does not go blank.
-      if (stopLoop) loopConfig?.render();
+      // No WebGL (old device, blocked GPU): keep the styled background instead of throwing.
+      let renderer: WebGLRenderer;
+      try {
+        renderer = new WebGLRenderer({ antialias: true, ...rendererOptionsRef.current });
+      } catch {
+        return;
+      }
+      host.appendChild(renderer.domElement);
+
+      const scene = setup({ host, renderer, options: () => live.current.options });
+      let fitted = "";
+
+      const applySize = () => {
+        const width = Math.max(1, host.clientWidth);
+        const height = Math.max(1, host.clientHeight);
+        const { dpr } = renderBudget(quality, width, height);
+        const key = `${width}x${height}@${dpr}`;
+        if (key === fitted) return false;
+        fitted = key;
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(width, height, false);
+        scene.resize(width, height);
+        return true;
+      };
+
+      // Size the scene before its first frame, then start the loop.
+      applySize();
+      loopRef.current = runLoop(scene.step, {
+        isActive: () => visible && live.current.moving,
+        speed: () => live.current.speed,
+        render: scene.render,
+        warmup: scene.warmup,
+      });
+
+      // Resizing clears the drawing buffer; redraw so a paused scene does not go blank.
+      refit = () => {
+        if (applySize()) scene.render();
+      };
+      const onContextRestored = () => {
+        fitted = "";
+        refit();
+      };
+      renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+
+      disposeScene = () => {
+        renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+        loopRef.current?.stop();
+        loopRef.current = null;
+        scene.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        renderer.domElement.remove();
+      };
     };
 
-    const dispose = setup({
-      host,
-      renderer,
-      options: () => live.current.options,
-      onResize: (callback) => {
-        resizeCallbacks.push(callback);
-      },
-      loop: (step, render) => {
-        loopConfig = { step, render };
-        return () => stopLoop?.();
-      },
+    const stopVisibility = observeVisibility(host, (isVisible) => {
+      visible = isVisible;
+      if (!visible) return;
+      // Browsers allow only about 16 WebGL contexts per page, so take one on first sight.
+      if (!started) start();
+      loopRef.current?.wake();
     });
-
-    // Size the scene before its first frame, then start the loop.
-    resize();
-    const stopObserving = observeElementResize(host, resize);
-    if (loopConfig) {
-      const { step, render } = loopConfig;
-      stopLoop = runLoop(host, step, {
-        isPaused: () => live.current.paused,
-        speed: () => live.current.speed,
-        render,
-      });
-    }
+    const stopResize = observeResize(host, () => refit());
 
     return () => {
-      stopObserving();
-      stopLoop?.();
-      dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      stopVisibility();
+      stopResize();
+      disposeScene();
     };
   }, [setup, resetKey, quality, live, rendererOptionsRef]);
 
+  // The loop sleeps while paused, so tell it when it may run again.
+  useEffect(() => {
+    if (moving) loopRef.current?.wake();
+  }, [moving]);
+
   return (
     <EffectRoot {...rootProps} motionAlways={respectReducedMotion === false}>
-      <div ref={hostRef} className={`mxac-three-host ${surfaceClassName}`}>
+      <div
+        ref={hostRef}
+        className={cx(
+          "mxac-three-host",
+          followsPointer && "mxac-follows-pointer",
+          surfaceClassName,
+        )}
+      >
         {children}
       </div>
     </EffectRoot>

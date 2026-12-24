@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
-import { TAU, toInt } from "../core/utils";
+import { hueColors, hueIndex, TAU, toInt } from "../core/utils";
 
 export interface RainbowGridProps extends CanvasEffectProps {
   /** Most lines crawling the grid at once, scaled by the quality budget. @default 44 */
@@ -53,7 +53,10 @@ const setupGrid: CanvasSetup<GridOptions> = ({
   density,
   options,
 }) => {
-  const gridSide = Math.max(20, Math.min(w, h) / 13);
+  // The geometric mean lets the grid spread into wide and tall boxes instead of
+  // sitting in a square in the middle.
+  const gridSide = Math.max(14, Math.sqrt(w * h) / 13);
+  const colors = hueColors(80, 50);
   const centerX = w / 2;
   const centerY = h / 2;
   let tick = Math.random() * 360;
@@ -98,6 +101,9 @@ const setupGrid: CanvasSetup<GridOptions> = ({
   const drawLine = (line: GridLine) => {
     if (line.path.length === 0) return;
 
+    // Lines start bright and fade with age.
+    ctx.globalAlpha = Math.min(1, OPTS.lineAlpha / (line.life / 80));
+
     let x1 = line.path[0]!.x;
     let y1 = line.path[0]!.y;
 
@@ -107,9 +113,7 @@ const setupGrid: CanvasSetup<GridOptions> = ({
       const dx = (x2 - x1) / OPTS.lineMidPoints;
       const dy = (y2 - y1) / OPTS.lineMidPoints;
 
-      ctx.strokeStyle = `hsla(${
-        (line.hue + Math.random() * OPTS.lineHueVariation) | 0
-      }, 80%, 50%, ${OPTS.lineAlpha / (line.life / 80)})`;
+      ctx.strokeStyle = colors[hueIndex(line.hue + Math.random() * OPTS.lineHueVariation)]!;
       ctx.beginPath();
       ctx.moveTo(x1 * gridSide + jitter(), y1 * gridSide + jitter());
 
@@ -155,8 +159,7 @@ const setupGrid: CanvasSetup<GridOptions> = ({
 
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 78; i += 1) drawFrame();
-  return loop(drawFrame);
+  return loop(drawFrame, { warmup: 78 });
 };
 
 /** Electric rainbow lines crawling a rotating hexagonal grid. */

@@ -15,7 +15,13 @@ export const componentStyles = `
   isolation: isolate;
   letter-spacing: 0;
   line-height: normal;
+  -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/* Set by EffectRoot while the component is scrolled away. */
+.mxac-root[data-mxac-offscreen] * {
+  animation-play-state: paused !important;
 }
 
 .mxac-root[data-mxac-size="ratio"] {
@@ -66,7 +72,15 @@ export const componentStyles = `
   background: #111;
   isolation: isolate;
   touch-action: manipulation;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Sideways drags steer the effect; vertical swipes keep scrolling the page. */
+.mxac-root .mxac-follows-pointer {
+  touch-action: pan-y pinch-zoom;
 }
 
 .mxac-root .mxac-effect canvas,
@@ -77,19 +91,25 @@ export const componentStyles = `
   width: 100%;
   height: 100%;
   max-width: none;
+  /* While a resize settles the last frame is scaled up, not squashed. */
+  object-fit: cover;
   vertical-align: middle;
 }
 
 .mxac-root .mxac-racing-lines {
   background: #000;
+}
+
+.mxac-root .mxac-racing-lines.mxac-follows-pointer {
   cursor: crosshair;
-  touch-action: none;
 }
 
 .mxac-root .mxac-chill-lion {
   background: #ebe5e7;
+}
+
+.mxac-root .mxac-chill-lion.mxac-follows-pointer {
   cursor: grab;
-  touch-action: none;
 }
 
 .mxac-root .mxac-chill-instructions {
@@ -98,23 +118,17 @@ export const componentStyles = `
   top: 50%;
   right: 0;
   left: 0;
-  margin-top: 7rem;
-  padding-inline: 1rem;
+  margin-top: min(18cqh, 15cqw);
+  padding-inline: 0.5rem;
   color: #653f4c;
   font-family: "Open Sans", ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(0.58rem, 2.4vw, 0.82rem);
+  font-size: clamp(0.58rem, min(2.4cqw, 8cqh), 1.1rem);
   font-weight: 700;
   line-height: 1.35;
   text-align: center;
   text-transform: uppercase;
+  text-wrap: balance;
   pointer-events: none;
-}
-
-@supports (width: 1cqw) {
-  .mxac-root .mxac-chill-instructions {
-    font-size: clamp(0.58rem, 2.1cqw, 0.82rem);
-    margin-top: min(18cqh, 15cqw);
-  }
 }
 
 .mxac-root .mxac-chill-light {
@@ -136,7 +150,7 @@ export const componentStyles = `
   background: #222;
 }
 
-.mxac-root .mxac-chill-lion:active {
+.mxac-root .mxac-chill-lion.mxac-follows-pointer:active {
   cursor: grabbing;
 }
 
@@ -157,26 +171,26 @@ export const componentStyles = `
   overflow: visible;
 }
 
+/* Animates the whole <svg>, which the compositor can scale without repainting the text.
+   The negative delay starts on a visible word, so a paused one is never blank. */
 .mxac-root .mxac-random-words-layer {
-  transform-box: fill-box;
-  transform-origin: center;
   animation: mxac-pop-out var(--mxac-word-duration, 2s) ease-in-out infinite;
+  animation-delay: calc(var(--mxac-word-duration, 2s) * -0.26);
   animation-play-state: var(--mxac-word-play-state, running);
 }
 
 .mxac-root .mxac-random-words text {
   font-family: Bangers, Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
-  font-size: clamp(42px, 12vw, 126px);
+  font-size: min(calc(84cqw / var(--mxac-word-ems, 5)), 46cqh);
   font-style: italic;
   font-weight: 900;
   letter-spacing: 0.035em;
   text-transform: uppercase;
-}
-
-@supports (width: 1cqw) {
-  .mxac-root .mxac-random-words text {
-    font-size: min(clamp(34px, 18cqw, 122px), 42cqh);
-  }
+  fill: #fff;
+  stroke: #222;
+  stroke-width: 0.13em;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
 @keyframes mxac-pop-out {
@@ -202,7 +216,7 @@ export const componentStyles = `
 }
 
 .mxac-root .mxac-slide-clock {
-  --mxac-slide-size: clamp(3rem, 10vw, 5.4rem);
+  --mxac-slide-size: min(calc(84cqw / var(--mxac-slide-ems, 4.76)), 27cqh);
   display: grid;
   width: 100%;
   height: 100%;
@@ -213,12 +227,6 @@ export const componentStyles = `
   font-family:
     "Roboto Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
   font-weight: 300;
-}
-
-@supports (width: 1cqw) {
-  .mxac-root .mxac-slide-clock {
-    --mxac-slide-size: min(clamp(2.8rem, 13cqw, 5.4rem), 30cqh);
-  }
 }
 
 .mxac-root .mxac-slide-clock-inner {
@@ -251,14 +259,12 @@ export const componentStyles = `
   height: 1em;
   text-align: center;
   opacity: 0.025;
-  transition:
-    opacity 500ms ease,
-    text-shadow 100ms ease;
+  transition: opacity 500ms ease;
 }
 
 .mxac-root .mxac-slide-num.visible {
   opacity: 1;
-  text-shadow: 1px 1px 0 #336699;
+  text-shadow: 0.015em 0.015em 0 #336699;
 }
 
 .mxac-root .mxac-slide-num.close {
@@ -312,6 +318,8 @@ export const componentStyles = `
 }
 
 .mxac-root .mxac-digital-time {
+  /* Digit width: as wide as the box allows, but never taller than it. */
+  --mxac-digit-w: min(calc(80cqw / var(--mxac-clock-digits, 7.38)), 26cqh);
   position: relative;
   z-index: 1;
   display: flex;
@@ -327,40 +335,23 @@ export const componentStyles = `
 .mxac-root .mxac-digital-slot {
   position: relative;
   display: flex;
-  margin-right: clamp(7px, 1.5vw, 20px);
+  margin-right: calc(var(--mxac-digit-w) * 0.14);
 }
 
-.mxac-root .mxac-digital-slot:nth-child(2),
-.mxac-root .mxac-digital-slot:nth-child(4) {
-  margin-right: clamp(26px, 4vw, 58px);
+.mxac-root .mxac-digital-slot.mxac-has-colon {
+  margin-right: calc(var(--mxac-digit-w) * 0.48);
+}
+
+.mxac-root .mxac-digital-slot:last-child {
+  margin-right: 0;
 }
 
 .mxac-root .mxac-seven-digit {
   position: relative;
   display: block;
-  width: clamp(30px, 7vw, 78px);
+  width: var(--mxac-digit-w);
   aspect-ratio: 0.52;
   transform-style: preserve-3d;
-}
-
-@supports (width: 1cqw) {
-  .mxac-root .mxac-digital-time {
-    /* Digit width: follows the box width, but never taller than the box allows. */
-    --mxac-digit-w: min(clamp(24px, 10cqw, 72px), 30cqh);
-  }
-
-  .mxac-root .mxac-digital-slot {
-    margin-right: calc(var(--mxac-digit-w) * 0.14);
-  }
-
-  .mxac-root .mxac-digital-slot:nth-child(2),
-  .mxac-root .mxac-digital-slot:nth-child(4) {
-    margin-right: calc(var(--mxac-digit-w) * 0.48);
-  }
-
-  .mxac-root .mxac-seven-digit {
-    width: var(--mxac-digit-w);
-  }
 }
 
 .mxac-root .mxac-seven-segment {
@@ -369,17 +360,17 @@ export const componentStyles = `
   background: #fff;
   opacity: 0.12;
   box-shadow:
-    0 0 18px rgba(11, 253, 253, 0.55),
-    inset 0 0 4px #0bfdfd;
+    0 0 calc(var(--mxac-digit-w) * 0.25) rgba(11, 253, 253, 0.55),
+    inset 0 0 calc(var(--mxac-digit-w) * 0.055) #0bfdfd;
   transition:
     opacity 300ms ease,
     transform 600ms cubic-bezier(0.5, 0, 0.5, 1);
-  transform: translateZ(-18px);
+  transform: translateZ(calc(var(--mxac-digit-w) * -0.25));
 }
 
 .mxac-root .mxac-seven-segment.mxac-active {
   opacity: 1;
-  transform: translateZ(18px);
+  transform: translateZ(calc(var(--mxac-digit-w) * 0.25));
 }
 
 .mxac-root .mxac-seven-segment:nth-child(1),
@@ -433,21 +424,21 @@ export const componentStyles = `
 .mxac-root .mxac-digital-colon {
   position: absolute;
   top: 32%;
-  left: calc(100% + clamp(7px, 1.2vw, 18px));
-  width: clamp(7px, 1.1vw, 14px);
-  height: clamp(7px, 1.1vw, 14px);
+  left: calc(100% + var(--mxac-digit-w) * 0.16);
+  width: calc(var(--mxac-digit-w) * 0.18);
+  height: calc(var(--mxac-digit-w) * 0.18);
   border-radius: 999px;
   background: #fff;
   box-shadow:
-    0 0 18px #0bfdfd,
-    inset 0 0 5px #0bfdfd;
+    0 0 calc(var(--mxac-digit-w) * 0.25) #0bfdfd,
+    inset 0 0 calc(var(--mxac-digit-w) * 0.07) #0bfdfd;
   animation: mxac-colon-pulse 1s alternate cubic-bezier(0.5, 0, 0.5, 1) infinite;
   animation-play-state: var(--mxac-colon-play-state, running);
 }
 
 .mxac-root .mxac-digital-colon::after {
   position: absolute;
-  top: clamp(30px, 6vw, 68px);
+  top: calc(var(--mxac-digit-w) * 0.82);
   left: 0;
   width: 100%;
   height: 100%;
@@ -455,18 +446,6 @@ export const componentStyles = `
   background: inherit;
   box-shadow: inherit;
   content: "";
-}
-
-@supports (width: 1cqw) {
-  .mxac-root .mxac-digital-colon {
-    left: calc(100% + var(--mxac-digit-w) * 0.16);
-    width: calc(var(--mxac-digit-w) * 0.18);
-    height: calc(var(--mxac-digit-w) * 0.18);
-  }
-
-  .mxac-root .mxac-digital-colon::after {
-    top: calc(var(--mxac-digit-w) * 0.82);
-  }
 }
 
 @keyframes mxac-colon-pulse {
@@ -485,8 +464,10 @@ export const componentStyles = `
 }
 
 .mxac-root .mxac-campfire-stage {
+  /* Everything below is a share of this side, so the fire looks the same at any size. */
+  --mxac-fire-side: min(86cqw, 100cqh);
   position: relative;
-  width: min(78%, 520px, 92cqh);
+  width: var(--mxac-fire-side);
   aspect-ratio: 1;
 }
 
@@ -499,11 +480,16 @@ export const componentStyles = `
 
 .mxac-root .mxac-campfire-core::before {
   position: absolute;
-  inset: 25% 18% 14%;
+  inset: 8% 4% -4%;
   border-radius: 50%;
   background:
-    radial-gradient(circle, rgba(255, 138, 34, 0.42), rgba(255, 71, 33, 0.1) 45%, transparent 70%);
-  filter: blur(18px);
+    radial-gradient(
+      circle,
+      rgba(255, 138, 34, 0.5),
+      rgba(255, 104, 34, 0.24) 30%,
+      rgba(255, 71, 33, 0.07) 52%,
+      transparent 70%
+    );
   content: "";
   transform: translateY(12%);
 }
@@ -525,7 +511,7 @@ export const componentStyles = `
   overflow: hidden;
   border-radius: 999px;
   background: #781e20;
-  box-shadow: 0 0 2px 1px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 0 calc(var(--mxac-fire-side) * 0.003) rgba(0, 0, 0, 0.15);
 }
 
 .mxac-root .mxac-log::before {
@@ -537,11 +523,11 @@ export const componentStyles = `
   border-radius: 50%;
   background: #b35050;
   box-shadow:
-    0 0 0 3px #781e20,
-    0 0 0 12px #b35050,
-    0 0 0 15px #781e20,
-    0 0 0 26px #b35050,
-    0 0 0 29px #781e20;
+    0 0 0 calc(var(--mxac-fire-side) * 0.009) #781e20,
+    0 0 0 calc(var(--mxac-fire-side) * 0.036) #b35050,
+    0 0 0 calc(var(--mxac-fire-side) * 0.045) #781e20,
+    0 0 0 calc(var(--mxac-fire-side) * 0.078) #b35050,
+    0 0 0 calc(var(--mxac-fire-side) * 0.087) #781e20;
   content: "";
   transform: translate(-50%, -50%);
 }
@@ -694,7 +680,6 @@ export const componentStyles = `
   top: auto;
   height: 48%;
   transform-origin: bottom center;
-  filter: drop-shadow(0 0 28px rgba(255, 136, 35, 0.32));
 }
 
 .mxac-root .mxac-flame {
@@ -812,42 +797,42 @@ export const componentStyles = `
 }
 
 .mxac-root .mxac-spark:nth-child(1) {
-  animation-delay: 0.1s;
+  animation-delay: -0.1s;
 }
 
 .mxac-root .mxac-spark:nth-child(2) {
   left: 45%;
-  animation-delay: 0.4s;
+  animation-delay: -0.4s;
 }
 
 .mxac-root .mxac-spark:nth-child(3) {
   left: 56%;
-  animation-delay: 0.8s;
+  animation-delay: -0.8s;
 }
 
 .mxac-root .mxac-spark:nth-child(4) {
   left: 42%;
-  animation-delay: 1.1s;
+  animation-delay: -1.1s;
 }
 
 .mxac-root .mxac-spark:nth-child(5) {
   left: 59%;
-  animation-delay: 1.35s;
+  animation-delay: -1.35s;
 }
 
 .mxac-root .mxac-spark:nth-child(6) {
   left: 49%;
-  animation-delay: 1.65s;
+  animation-delay: -1.65s;
 }
 
 .mxac-root .mxac-spark:nth-child(7) {
   left: 54%;
-  animation-delay: 1.85s;
+  animation-delay: -1.85s;
 }
 
 .mxac-root .mxac-spark:nth-child(8) {
   left: 39%;
-  animation-delay: 2.05s;
+  animation-delay: -2.05s;
 }
 
 @keyframes mxac-spark {
@@ -858,19 +843,18 @@ export const componentStyles = `
 
   20% {
     opacity: 1;
-    transform: translate(12px, -32px) scale(1);
+    transform: translate(calc(var(--mxac-fire-side) * 0.036), calc(var(--mxac-fire-side) * -0.1)) scale(1);
   }
 
   100% {
     opacity: 0;
-    transform: translate(-24px, -160px) scale(0);
+    transform: translate(calc(var(--mxac-fire-side) * -0.072), calc(var(--mxac-fire-side) * -0.48)) scale(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mxac-root:not([data-mxac-motion="always"]) :is(.mxac-random-words-layer, .mxac-digital-colon, .mxac-flame, .mxac-spark) {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    animation: none !important;
   }
 
   .mxac-root:not([data-mxac-motion="always"]) :is(.mxac-slide-column, .mxac-slide-num, .mxac-digital-time, .mxac-seven-segment) {

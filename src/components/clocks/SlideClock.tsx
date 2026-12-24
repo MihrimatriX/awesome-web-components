@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 import { EffectRoot } from "../core/EffectRoot";
 import type { BaseProps } from "../core/types";
 import { cx } from "../core/utils";
@@ -15,6 +15,25 @@ const DISTANCE_CLASSES = ["visible", "close", "far", "far", "distant", "distant"
 function distanceClass(active: number, value: number): string {
   return DISTANCE_CLASSES[Math.abs(active - value)] ?? "";
 }
+
+/** One digit column. Memoised: most seconds change a single column. */
+const SlideColumn = memo(function SlideColumn({
+  active,
+  range,
+}: {
+  active: number;
+  range: number;
+}) {
+  return (
+    <span className="mxac-slide-column" style={{ "--mxac-digit": active } as CSSProperties}>
+      {Array.from({ length: range }, (_, digit) => (
+        <span className={cx("mxac-slide-num", distanceClass(active, digit))} key={digit}>
+          {digit}
+        </span>
+      ))}
+    </span>
+  );
+});
 
 /** A clock whose digit columns slide into place every second. */
 export function SlideClock({
@@ -36,25 +55,15 @@ export function SlideClock({
       defaultHeight={320}
       label={now ? `Clock showing ${timeParts.join(":")}` : "Clock"}
       motionAlways={respectReducedMotion === false}
+      // Width of the digits and colons in ems; the stylesheet fits it to the box.
+      cssVars={{ "--mxac-slide-ems": showSeconds ? 4.76 : 3.06 }}
     >
       <div className="mxac-slide-clock">
         <div className="mxac-slide-clock-inner" aria-hidden="true">
           {digits.map((activeDigit, index) => (
             <span className="mxac-slide-clock-part" key={index}>
               {index === 2 || index === 4 ? <span className="mxac-slide-colon">:</span> : null}
-              <span
-                className="mxac-slide-column"
-                style={{ "--mxac-digit": activeDigit } as CSSProperties}
-              >
-                {Array.from({ length: ranges[index] ?? 10 }, (_, digit) => (
-                  <span
-                    className={cx("mxac-slide-num", distanceClass(activeDigit, digit))}
-                    key={digit}
-                  >
-                    {digit}
-                  </span>
-                ))}
-              </span>
+              <SlideColumn active={activeDigit} range={ranges[index] ?? 10} />
             </span>
           ))}
         </div>

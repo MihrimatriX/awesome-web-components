@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { pointerPosition, TAU, toInt, toNumber } from "../core/utils";
+import { TAU, toInt, toNumber } from "../core/utils";
 
 export interface FireworksProps extends CanvasEffectProps, InteractiveProps {
   /** Most particles on screen at once. Scaled down by the quality budget on small boxes. @default 100 */
@@ -43,7 +43,9 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
   width: w,
   height: h,
   density,
+  scale,
   options,
+  pointer,
 }) => {
   let tick = 0;
   const cx = w / 2;
@@ -76,7 +78,7 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
       const rad = Math.random() * TAU;
       this.x = this.originX;
       this.y = this.originY;
-      this.size = BASE.baseSize + BASE.addedSize * Math.random();
+      this.size = (BASE.baseSize + BASE.addedSize * Math.random()) * scale;
       this.speed = (BASE.baseSpeed + BASE.addedSpeed * Math.random()) * speedValue;
       this.accel = (BASE.baseAccel + BASE.addedAccel * Math.random()) * speedValue;
       const cos = Math.cos(rad);
@@ -131,7 +133,7 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
 
   const onPointerDown = (event: PointerEvent) => {
     if (!options().interactive) return;
-    const pos = pointerPosition(event, canvas);
+    const pos = pointer(event);
     spawn(pos.x, pos.y);
   };
 
@@ -162,8 +164,7 @@ const setupFireworks: CanvasSetup<FireworksOptions> = ({
   };
 
   // Warm up so the first visible frame is already a burst, not an empty canvas.
-  for (let i = 0; i < 45; i += 1) step();
-  const stop = loop(step, { nativeSpeed: true });
+  const stop = loop(step, { nativeSpeed: true, warmup: 45 });
 
   return () => {
     stop();
@@ -191,6 +192,7 @@ export function Fireworks({
   return (
     <CanvasHost
       {...rest}
+      speed={speed}
       setup={setupFireworks}
       options={options}
       defaultHeight={360}

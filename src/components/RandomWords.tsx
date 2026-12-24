@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { EffectRoot } from "./core/EffectRoot";
 import { useLatest, useMotionPaused } from "./core/hooks";
 import type { BaseProps } from "./core/types";
@@ -56,6 +56,8 @@ export const DEFAULT_WORDS: readonly string[] = [
 ];
 
 const HUE_STEP = 47;
+/** Rough width of an uppercase character in ems, used until the real text is measured. */
+const CHAR_EMS = 0.6;
 
 /** Comic-style words that pop in one after another. */
 export function RandomWords({
@@ -84,6 +86,23 @@ export function RandomWords({
   };
 
   const text = `${word}${suffix}`;
+  const textRef = useRef<SVGTextElement>(null);
+
+  // The stylesheet sizes the word from its width in ems, so any word in any font fills
+  // the box without being stretched. The ratio does not depend on the box, so resizing
+  // needs no JavaScript.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new text has a new width
+  useLayoutEffect(() => {
+    const measure = () => {
+      const node = textRef.current;
+      if (!node) return;
+      const ems = node.getComputedTextLength() / Number.parseFloat(getComputedStyle(node).fontSize);
+      if (ems > 0) node.style.setProperty("--mxac-word-ems", ems.toFixed(3));
+    };
+    measure();
+    document.fonts?.addEventListener("loadingdone", measure);
+    return () => document.fonts?.removeEventListener("loadingdone", measure);
+  }, [text]);
 
   return (
     <EffectRoot
@@ -104,36 +123,17 @@ export function RandomWords({
         lang={lang ?? (list === DEFAULT_WORDS ? "en" : undefined)}
         onAnimationIteration={advanceWord}
       >
-        <svg aria-hidden="true" focusable="false">
-          <g className="mxac-random-words-layer">
-            <text
-              className="mxac-random-words-shadow"
-              dominantBaseline="central"
-              fill="#222"
-              stroke="#222"
-              strokeLinecap="round"
-              strokeWidth="1.5%"
-              textAnchor="middle"
-              textLength="86%"
-              lengthAdjust="spacingAndGlyphs"
-              x="50%"
-              y="50%"
-            >
-              {text}
-            </text>
-            <text
-              className="mxac-random-words-text"
-              dominantBaseline="central"
-              fill="white"
-              textAnchor="middle"
-              textLength="86%"
-              lengthAdjust="spacingAndGlyphs"
-              x="50%"
-              y="50%"
-            >
-              {text}
-            </text>
-          </g>
+        <svg className="mxac-random-words-layer" aria-hidden="true" focusable="false">
+          <text
+            ref={textRef}
+            dominantBaseline="central"
+            textAnchor="middle"
+            x="50%"
+            y="50%"
+            style={{ "--mxac-word-ems": Math.max(1, text.length) * CHAR_EMS } as CSSProperties}
+          >
+            {text}
+          </text>
         </svg>
       </div>
     </EffectRoot>
