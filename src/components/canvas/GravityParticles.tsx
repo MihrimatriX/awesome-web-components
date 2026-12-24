@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { pointerPosition, TAU, toInt } from "../core/utils";
+import { hueColors, hueIndex, TAU, toInt } from "../core/utils";
 
 export interface GravityParticlesProps extends CanvasEffectProps, InteractiveProps {
   /** Particle count, scaled by the quality budget. @default 220 */
@@ -33,6 +33,9 @@ const OPTS = {
   repaintAlpha: 0.1,
 };
 const HALF_SIZE = OPTS.particleSize / 2;
+/** Dot sprites are drawn at this many pixels, sharp up to DPR 2. */
+const DOT_CELL = OPTS.particleSize * 2;
+const HUE_BANDS = 72;
 
 interface Orbit {
   x: number;
@@ -57,12 +60,29 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
   height: h,
   density,
   options,
+  pointer,
+  still,
 }) => {
   let tick = 0;
   let centerX = w / 2;
   let centerY = h / 2;
   const particles: Particle[] = [];
-  const particleCaches = new Map<number, HTMLCanvasElement>();
+  const orbitColors = hueColors(80, 60);
+
+  // One pre-rendered dot per hue band in a single strip: much cheaper than an arc fill
+  // per particle, and one source image lets the browser batch the draws.
+  const dots = document.createElement("canvas");
+  dots.width = DOT_CELL * HUE_BANDS;
+  dots.height = DOT_CELL;
+  const dotsCtx = dots.getContext("2d");
+  if (!dotsCtx) return undefined;
+  for (let band = 0; band < HUE_BANDS; band += 1) {
+    dotsCtx.fillStyle = `hsla(${band * 5}, 70%, 55%, 0.3)`;
+    dotsCtx.beginPath();
+    dotsCtx.arc((band + 0.5) * DOT_CELL, DOT_CELL / 2, DOT_CELL / 2, 0, TAU);
+    dotsCtx.fill();
+  }
+
   const orbits: Orbit[] = Array.from({ length: options().orbits }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
@@ -99,7 +119,8 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
       orbit.rad = Math.atan2(vy, vx);
     }
 
-    ctx.strokeStyle = `hsla(${(orbit.x / w) * 360 + tick},80%,60%,.22)`;
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = orbitColors[hueIndex((orbit.x / w) * 360 + tick)]!;
     ctx.beginPath();
     for (let i = 0; i < OPTS.orbitLines; i += 1) {
       const len2 = (1 - Math.sqrt(Math.random())) * OPTS.orbitSize;
@@ -119,31 +140,15 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
     return particle;
   };
 
-  // A pre-rendered dot per hue is much cheaper than an arc fill per particle.
-  const dotFor = (hue: number): HTMLCanvasElement => {
-    let cache = particleCaches.get(hue);
-    if (cache) return cache;
-    cache = document.createElement("canvas");
-    cache.width = cache.height = OPTS.particleSize;
-    const context = cache.getContext("2d");
-    if (context) {
-      context.fillStyle = `hsla(${hue},70%,55%,.3)`;
-      context.beginPath();
-      context.arc(HALF_SIZE, HALF_SIZE, HALF_SIZE, 0, TAU);
-      context.fill();
-    }
-    particleCaches.set(hue, cache);
-    return cache;
-  };
-
   const stepParticle = (particle: Particle) => {
     for (const orbit of orbits) {
       const dx = orbit.x - particle.x;
       const dy = orbit.y - particle.y;
-      const force = OPTS.particleInertia / (dx * dx + dy * dy + 1);
-      const rad = Math.atan2(dy, dx);
-      particle.vx += force * Math.cos(rad);
-      particle.vy += force * Math.sin(rad);
+      const squared = dx * dx + dy * dy;
+      if (squared === 0) continue;
+      const pull = OPTS.particleInertia / (squared + 1) / Math.sqrt(squared);
+      particle.vx += pull * dx;
+      particle.vy += pull * dy;
     }
 
     particle.vx *= OPTS.particleFriction;
@@ -151,9 +156,18 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
     particle.x += particle.vx;
     particle.y += particle.vy;
 
-    // Bounded key: an ever-growing tick would create a new cached canvas every frame.
-    const hue = (((particle.x / w) * 360 + tick) | 0) % 360;
-    ctx.drawImage(dotFor((hue + 360) % 360), particle.x - HALF_SIZE, particle.y - HALF_SIZE);
+    const band = Math.floor(hueIndex((particle.x / w) * 360 + tick) / 5);
+    ctx.drawImage(
+      dots,
+      band * DOT_CELL,
+      0,
+      DOT_CELL,
+      DOT_CELL,
+      particle.x - HALF_SIZE,
+      particle.y - HALF_SIZE,
+      OPTS.particleSize,
+      OPTS.particleSize,
+    );
 
     if (particle.x < 0 || particle.x > w || particle.y < 0 || particle.y > h) {
       resetParticle(particle);
@@ -162,7 +176,7 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
 
   const onPointerMove = (event: PointerEvent) => {
     if (!options().interactive) return;
-    const pos = pointerPosition(event, canvas);
+    const pos = pointer(event);
     centerX = pos.x;
     centerY = pos.y;
   };
@@ -178,7 +192,7 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
   canvas.addEventListener("pointerdown", onPointerMove, { signal: events.signal });
   canvas.addEventListener("pointerleave", onPointerLeave, { signal: events.signal });
 
-  const stop = loop(() => {
+  const step = () => {
     tick += 1;
     const max = Math.max(20, Math.round(options().particles * density));
     if (particles.length < max) particles.push(resetParticle({ x: 0, y: 0, vx: 0, vy: 0 }));
@@ -190,8 +204,11 @@ const setupGravity: CanvasSetup<GravityOptions> = ({
     // Additive blending lets overlapping faint particles build up into glow.
     ctx.globalCompositeOperation = "lighter";
     orbits.forEach(stepOrbit);
+    ctx.globalAlpha = 1;
     particles.forEach(stepParticle);
-  });
+  };
+
+  const stop = loop(step, { warmup: still ? 90 : 1 });
 
   return () => {
     stop();
@@ -217,6 +234,7 @@ export function GravityParticles({
         orbits: orbitCount,
         interactive: Boolean(interactive),
       }}
+      followsPointer={Boolean(interactive)}
       defaultHeight={340}
       label="Gravity particle orbit animation"
     />

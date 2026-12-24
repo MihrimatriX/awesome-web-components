@@ -56,15 +56,23 @@ export interface Point {
   y: number;
 }
 
-export function pointerPosition(event: PointerEvent, element: Element): Point {
+/** Pointer position inside an element, from -1 (left / top) to 1 (right / bottom). */
+export function pointerOffset(event: PointerEvent, element: Element): Point {
   const rect = element.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  return {
+    x: clamp(((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -1, 1),
+    y: clamp(((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1, -1, 1),
+  };
 }
 
-export function observeElementResize(element: Element, callback: () => void): () => void {
-  const observer = new ResizeObserver(() => callback());
-  observer.observe(element);
-  return () => observer.disconnect();
+/** The 360 hues at one saturation / lightness, so frames don't build colour strings. */
+export function hueColors(saturation: number, lightness: number): readonly string[] {
+  return Array.from({ length: 360 }, (_, hue) => `hsl(${hue}, ${saturation}%, ${lightness}%)`);
+}
+
+/** Wraps any number (negative or past 360) to a whole index into `hueColors`. */
+export function hueIndex(hue: number): number {
+  return ((Math.floor(hue) % 360) + 360) % 360;
 }
 
 export interface RenderBudget {
@@ -81,6 +89,17 @@ const FIXED_BUDGETS: Record<Exclude<Quality, "auto">, RenderBudget> = {
 };
 
 /**
+ * Most device pixels one surface may have. Past this a full-screen hero on a 4K or
+ * retina display spends its frame filling pixels nobody can tell apart.
+ */
+const MAX_PIXELS_AUTO = 2560 * 1440;
+const MAX_PIXELS_FIXED = 3840 * 2160;
+
+function capPixels(dpr: number, area: number, maxPixels: number): number {
+  return Math.min(dpr, Math.sqrt(maxPixels / Math.max(1, area)));
+}
+
+/**
  * Turns a quality setting into a pixel ratio and a particle multiplier. `"auto"`
  * scales with the box area so a phone-sized box draws fewer, cheaper particles
  * while a desktop hero keeps the full effect.
@@ -91,14 +110,15 @@ export function renderBudget(
   height: number,
 ): RenderBudget {
   const deviceRatio = window.devicePixelRatio || 1;
+  const area = width * height;
 
   if (quality && quality !== "auto" && quality in FIXED_BUDGETS) {
     const budget = FIXED_BUDGETS[quality];
-    return { dpr: Math.min(deviceRatio, budget.dpr), density: budget.density };
+    const dpr = Math.min(deviceRatio, budget.dpr);
+    return { dpr: capPixels(dpr, area, MAX_PIXELS_FIXED), density: budget.density };
   }
 
-  const area = width * height;
   const density = clamp(area / (900 * 420), 0.35, 1);
   const dprCap = width < 640 ? 1.5 : 2;
-  return { dpr: Math.min(deviceRatio, dprCap), density };
+  return { dpr: capPixels(Math.min(deviceRatio, dprCap), area, MAX_PIXELS_AUTO), density };
 }

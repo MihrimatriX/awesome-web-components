@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
-import { TAU, toInt } from "../core/utils";
+import { hueColors, hueIndex, TAU, toInt } from "../core/utils";
 
 export interface RainbowLinesOfStraightnessProps extends CanvasEffectProps {
   /** Most branches alive at once, scaled by the quality budget. @default 110 */
@@ -47,14 +47,18 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
   width: w,
   height: h,
   density,
+  scale,
   options,
 }) => {
   let frame = 0;
   let timeSinceLast = 0;
   const lines: Line[] = [];
-  const starter: Heading = { x: w / 2, y: h / 2, vx: 0, vy: 0, width: INITIAL_WIDTH };
+  const stride = STEP * scale;
+  const initialWidth = INITIAL_WIDTH * scale;
+  const starter: Heading = { x: w / 2, y: h / 2, vx: 0, vy: 0, width: initialWidth };
   const maxLines = () => Math.max(8, Math.round(options().maxLines * density));
-  const getColor = (x: number) => `hsl(${(x / w) * 360 + frame}, 80%, 50%)`;
+  const colors = hueColors(80, 50);
+  const getColor = (x: number) => colors[hueIndex((x / w) * 360 + frame)]!;
 
   const createLine = (parent: Heading): Line => {
     let dir: readonly [number, number];
@@ -62,16 +66,16 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
     do {
       dir = DIRECTIONS[(Math.random() * DIRECTIONS.length) | 0]!;
     } while (
-      (dir[0] * STEP === -parent.vx && dir[1] * STEP === -parent.vy) ||
-      (dir[0] * STEP === parent.vx && dir[1] * STEP === parent.vy)
+      (dir[0] * stride === -parent.vx && dir[1] * stride === -parent.vy) ||
+      (dir[0] * stride === parent.vx && dir[1] * stride === parent.vy)
     );
 
     return {
       x: parent.x | 0,
       y: parent.y | 0,
       width: parent.width / 1.25,
-      vx: dir[0] * STEP,
-      vy: dir[1] * STEP,
+      vx: dir[0] * stride,
+      vy: dir[1] * stride,
       dist: Math.random() * (MAX_DIST - MIN_DIST) + MIN_DIST,
     };
   };
@@ -87,7 +91,7 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
 
     if (line.x < 0 || line.x > w || line.y < 0 || line.y > h) dead = true;
 
-    if (line.dist <= 0 && line.width > 1) {
+    if (line.dist <= 0 && line.width > scale) {
       const max = maxLines();
       line.dist = Math.random() * (MAX_DIST - MIN_DIST) + MIN_DIST;
       if (lines.length < max) lines.push(createLine(line));
@@ -95,7 +99,7 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
       if (Math.random() < 0.2) dead = true;
     }
 
-    ctx.strokeStyle = ctx.shadowColor = getColor(line.x);
+    ctx.strokeStyle = getColor(line.x);
     ctx.beginPath();
     ctx.lineWidth = line.width;
     ctx.moveTo(line.x, line.y);
@@ -112,10 +116,8 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
   const drawFrame = () => {
     frame += 1;
 
-    ctx.shadowBlur = 0;
     ctx.fillStyle = "rgba(0,0,0,.02)";
     ctx.fillRect(0, 0, w, h);
-    ctx.shadowBlur = 0.5;
 
     for (let i = 0; i < lines.length; i += 1) {
       if (stepLine(lines[i]!)) {
@@ -129,15 +131,14 @@ const setupStraightness: CanvasSetup<StraightnessOptions> = ({
     if (lines.length < maxLines() && timeSinceLast > 10 && Math.random() < 0.5) {
       timeSinceLast = 0;
       lines.push(createLine(starter));
-      ctx.fillStyle = ctx.shadowColor = getColor(starter.x);
+      ctx.fillStyle = getColor(starter.x);
       ctx.beginPath();
-      ctx.arc(starter.x, starter.y, INITIAL_WIDTH, 0, TAU);
+      ctx.arc(starter.x, starter.y, initialWidth, 0, TAU);
       ctx.fill();
     }
   };
 
-  for (let i = 0; i < 42; i += 1) drawFrame();
-  return loop(drawFrame);
+  return loop(drawFrame, { warmup: 42 });
 };
 
 /** Rainbow lines that branch at right and diagonal angles from the centre. */

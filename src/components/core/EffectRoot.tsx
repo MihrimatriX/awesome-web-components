@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useImperativeHandle, useRef } from "react";
+import { observeVisibility } from "./observe";
 import { componentStyles } from "./styles";
 import type { BaseProps } from "./types";
 import { COMPONENT_ROOT_CLASS, cssSize, cx } from "./utils";
@@ -44,9 +45,23 @@ export function EffectRoot({
   style,
   children,
   role,
+  ref,
   "aria-label": ariaLabel,
   ...rest
 }: EffectRootProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => rootRef.current as HTMLDivElement, []);
+
+  // The stylesheet pauses CSS animations under this attribute. It is set directly on the
+  // element so scrolling never re-renders React.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    return observeVisibility(root, (visible) => {
+      root.toggleAttribute("data-mxac-offscreen", !visible);
+    });
+  }, []);
+
   const mode = sizeMode(fill, aspectRatio);
   const sizeStyle = {
     "--mxac-component-height": mode === "height" ? cssSize(height ?? defaultHeight) : undefined,
@@ -62,6 +77,7 @@ export function EffectRoot({
     <div
       {...rest}
       {...a11y}
+      ref={rootRef}
       className={cx(COMPONENT_ROOT_CLASS, className)}
       data-mxac-size={mode}
       data-mxac-motion={motionAlways ? "always" : undefined}

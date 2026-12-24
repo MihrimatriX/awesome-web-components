@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps, InteractiveProps } from "../core/types";
-import { clamp, pointerPosition, rand, TAU, toNumber } from "../core/utils";
+import { clamp, rand, TAU, toNumber } from "../core/utils";
 
 export interface RainScreenProps extends CanvasEffectProps, InteractiveProps {
   /** Amount of drops, trails and beads (0.2–2.4). Rebuilds the scene when changed. @default 1 */
@@ -26,7 +26,6 @@ interface Light {
   alpha: number;
   drift: number;
   phase: number;
-  sprite?: HTMLCanvasElement;
 }
 
 interface Silhouette {
@@ -57,10 +56,18 @@ interface Bead {
   squash: number;
 }
 
+/** A pre-rendered drop: its outline (for the refraction) and its shading. */
+interface DropShape {
+  round: boolean;
+  /** Outline in units of the drop's own radii. */
+  outline: Path2D;
+  sprite: HTMLCanvasElement;
+}
+
 interface Runner {
   x: number;
   y: number;
-  round: boolean;
+  shape: DropShape;
   rx: number;
   ry: number;
   speed: number;
@@ -71,12 +78,205 @@ interface Runner {
   pause: number;
   refractX: number;
   refractY: number;
-  shoulder: number;
-  belly: number;
-  tail: number;
-  lean: number;
-  glint: number;
-  topWidth: number;
+}
+
+const SHAPES_PER_KIND = 10;
+/** Half-size of a drop sprite in drop radii; leaves room for the contact shadow. */
+const SPRITE_EXTENT = 1.6;
+/** Radius the sprites are drawn at; the largest drops are about this big at DPR 2. */
+const SPRITE_RADIUS = 26;
+const BACKDROP_EVERY = 6;
+
+function createSurface(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.ceil(width));
+  canvas.height = Math.max(1, Math.ceil(height));
+  return { canvas, ctx: canvas.getContext("2d")! };
+}
+
+/** Outline of a drop at the origin with radii 1 × 1. */
+function dropOutline(round: boolean): Path2D {
+  const path = new Path2D();
+  const lean = rand(-0.46, 0.46);
+
+  if (round) {
+    path.moveTo(-0.42 + lean * 0.18, -0.78);
+    path.bezierCurveTo(
+      -0.08 + lean * 0.82,
+      -1.02,
+      0.62 + lean * 0.58,
+      -0.86,
+      0.88 + lean * 0.26,
+      -0.32,
+    );
+    path.bezierCurveTo(1.08, 0.36, 0.42, 0.98, -0.12, 0.96);
+    path.bezierCurveTo(-0.88, 0.88, -1, -0.22, -0.42 + lean * 0.18, -0.78);
+    path.closePath();
+    return path;
+  }
+
+  const shoulder = rand(0.48, 1.08);
+  const belly = rand(0.78, 1.18);
+  const tail = rand(0.9, 1.38);
+  const cap = rand(0.18, 0.46);
+  path.moveTo(-cap + lean * 0.22, -tail);
+  path.bezierCurveTo(
+    -cap * 0.35 + lean * 0.64,
+    -tail - 0.1,
+    cap * 0.85 + lean * 0.7,
+    -tail + 0.02,
+    cap + lean * 0.36,
+    -tail + 0.18,
+  );
+  path.bezierCurveTo(shoulder + lean, -0.38, belly * 0.92 + lean * 0.18, 0.36, 0.22, 0.96);
+  path.bezierCurveTo(
+    -belly * 0.98,
+    0.56,
+    -shoulder * 0.78 + lean * 0.22,
+    -0.48,
+    lean * 0.32,
+    -tail,
+  );
+  path.closePath();
+  return path;
+}
+
+/**
+ * Draws a drop's shadow, shading, rim and highlights once. Doing this per drop per
+ * frame (a clip, two gradients and four strokes each) was most of the effect's cost.
+ */
+function createDropShape(round: boolean): DropShape {
+  const outline = dropOutline(round);
+  const rx = SPRITE_RADIUS;
+  const ry = rx * (round ? 1.6 : 3.4);
+  const { canvas, ctx } = createSurface(rx * SPRITE_EXTENT * 2, ry * SPRITE_EXTENT * 2);
+  const glint = rand(0.55, 1);
+  const scaled = (grow: number) => {
+    const path = new Path2D();
+    path.addPath(outline, new DOMMatrix([rx * grow, 0, 0, ry * grow, 0, 0]));
+    return path;
+  };
+  const body = scaled(1);
+
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+
+  // Soft contact shadow, kept outside the glass so the refraction stays clear.
+  ctx.save();
+  ctx.translate(rx * 0.22, ry * 0.15);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
+  ctx.fill(scaled(1.22));
+  ctx.fill(scaled(1.08));
+  ctx.restore();
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "#000";
+  ctx.fill(body);
+  ctx.globalCompositeOperation = "source-over";
+
+  // The refraction shows the backdrop with its haze; glass over it reads darker.
+  ctx.fillStyle = "rgba(0, 8, 14, 0.11)";
+  ctx.fill(body);
+
+  const shade = ctx.createRadialGradient(
+    -rx * 0.42,
+    -ry * 0.48,
+    0,
+    rx * 0.08,
+    ry * 0.08,
+    ry * 1.18,
+  );
+  shade.addColorStop(0, "rgba(255, 255, 255, 0.24)");
+  shade.addColorStop(0.16, "rgba(241, 249, 255, 0.1)");
+  shade.addColorStop(0.58, "rgba(0, 8, 13, 0.02)");
+  shade.addColorStop(1, "rgba(0, 0, 0, 0.24)");
+  ctx.fillStyle = shade;
+  ctx.fill(body);
+
+  const rim = ctx.createLinearGradient(-rx * 1.1, 0, rx * 1.1, 0);
+  rim.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  rim.addColorStop(0.38, "rgba(255, 255, 255, 0)");
+  rim.addColorStop(0.72, "rgba(255, 255, 255, 0)");
+  rim.addColorStop(1, "rgba(5, 10, 14, 0.24)");
+  ctx.fillStyle = rim;
+  ctx.fill(body);
+
+  ctx.strokeStyle = "rgba(238, 249, 255, 0.5)";
+  ctx.lineWidth = rx * 0.1;
+  ctx.stroke(body);
+  ctx.strokeStyle = "rgba(0, 6, 10, 0.2)";
+  ctx.lineWidth = rx * 0.08;
+  ctx.stroke(scaled(0.82));
+
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 * glint})`;
+  ctx.lineWidth = rx * 0.13;
+  ctx.beginPath();
+  ctx.moveTo(-rx * 0.48, -ry * 0.58);
+  ctx.bezierCurveTo(-rx * 0.82, -ry * 0.18, -rx * 0.62, ry * 0.36, -rx * 0.26, ry * 0.54);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.72 * glint})`;
+  ctx.beginPath();
+  ctx.ellipse(-rx * 0.28, -ry * 0.5, rx * 0.18, ry * 0.08, -0.52, 0, TAU);
+  ctx.fill();
+
+  return { round, outline, sprite: canvas };
+}
+
+/** A 1px-wide strip that fades along its length; stretched to any streak or trail. */
+function createStrip(stops: ReadonlyArray<readonly [number, number]>): HTMLCanvasElement {
+  const { canvas, ctx } = createSurface(1, 128);
+  const gradient = ctx.createLinearGradient(0, 0, 0, 128);
+  for (const [offset, alpha] of stops) {
+    gradient.addColorStop(offset, `rgba(233, 246, 255, ${alpha})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 1, 128);
+  return canvas;
+}
+
+function createBeadSprite(): HTMLCanvasElement {
+  const { canvas, ctx } = createSurface(32, 32);
+  const glow = ctx.createRadialGradient(11.5, 10.9, 0, 16, 16, 57.6);
+  glow.addColorStop(0, "rgba(255, 255, 255, 1)");
+  glow.addColorStop(0.34, "rgba(205, 225, 232, 0.24)");
+  glow.addColorStop(0.58, "rgba(5, 12, 18, 0.18)");
+  glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.arc(16, 16, 16, 0, TAU);
+  ctx.fill();
+  return canvas;
+}
+
+/** An out-of-focus city light. The stops fake the blur, so no canvas filter is needed. */
+function createLightSprite(light: Light): HTMLCanvasElement {
+  const size = 64;
+  const { canvas, ctx } = createSurface(size, size);
+  const spot = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  spot.addColorStop(0, `hsla(${light.hue}, 70%, 64%, ${light.alpha * 0.5})`);
+  spot.addColorStop(0.25, `hsla(${light.hue}, 69%, 60%, ${light.alpha * 0.32})`);
+  spot.addColorStop(0.55, `hsla(${light.hue}, 68%, 57%, ${light.alpha * 0.1})`);
+  spot.addColorStop(1, `hsla(${light.hue}, 68%, 56%, 0)`);
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+/** Window shine and vignette. Both are smooth, so a quarter-size copy is plenty. */
+function createOverlay(w: number, h: number): HTMLCanvasElement {
+  const { canvas, ctx } = createSurface(w / 4, h / 4);
+  ctx.scale(canvas.width / w, canvas.height / h);
+  const shine = ctx.createLinearGradient(0, 0, w, h);
+  shine.addColorStop(0, "rgba(255, 255, 255, 0.085)");
+  shine.addColorStop(0.22, "rgba(255, 255, 255, 0.02)");
+  shine.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = shine;
+  ctx.fillRect(0, 0, w, h);
+  const reach = Math.max(w, h) * 0.72;
+  const vignette = ctx.createRadialGradient(w / 2, h * 0.44, 0, w / 2, h * 0.44, reach);
+  vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+  vignette.addColorStop(1, "rgba(0, 0, 0, 0.28)");
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+  return canvas;
 }
 
 const setupRain: CanvasSetup<RainOptions> = ({
@@ -87,82 +287,38 @@ const setupRain: CanvasSetup<RainOptions> = ({
   height: h,
   density: budget,
   options,
+  pointer,
 }) => {
   let tick = 0;
   let frameCount = 0;
   const densityValue = options().density * Math.max(0.6, budget);
-  const backdrop = document.createElement("canvas");
-  const backdropCtx = backdrop.getContext("2d");
-  if (!backdropCtx) return undefined;
-  backdrop.width = w;
-  backdrop.height = h;
-
-  const beads: Bead[] = [];
-  const runners: Runner[] = [];
-  const streaks: Streak[] = [];
-  const bokeh: Light[] = [];
-  const silhouettes: Silhouette[] = [];
-  let pointerPulse = { x: w / 2, y: h / 2, life: 0 };
+  const short = Math.min(w, h);
 
   const beadCount = Math.floor(
-    Math.min(920, Math.max(280, Math.floor((w * h) / 520))) * densityValue,
+    Math.min(920, Math.max(120, Math.floor((w * h) / 520))) * densityValue,
   );
-  const runnerCount = Math.floor(Math.min(82, Math.max(34, Math.floor(w / 7))) * densityValue);
-  const streakCount = Math.floor(Math.min(120, Math.max(48, Math.floor(w / 5))) * densityValue);
-  const lightCount = Math.min(40, Math.max(18, Math.floor(w / 21)));
-
-  for (let i = 0; i < lightCount; i += 1) {
-    bokeh.push({
-      x: Math.random() * w,
-      y: rand(h * 0.08, h * 0.72),
-      r: rand(Math.min(w, h) * 0.025, Math.min(w, h) * 0.13),
-      hue: Math.random() > 0.42 ? rand(28, 48) : rand(176, 214),
-      alpha: rand(0.12, 0.36),
-      drift: rand(-0.16, 0.16),
-      phase: Math.random() * TAU,
-    });
-  }
-  bokeh.push(
-    {
-      x: w * 0.27,
-      y: h * 0.38,
-      r: Math.min(w, h) * 0.18,
-      hue: 42,
-      alpha: 0.38,
-      drift: 0.07,
-      phase: 0.5,
-    },
-    {
-      x: w * 0.76,
-      y: h * 0.23,
-      r: Math.min(w, h) * 0.16,
-      hue: 188,
-      alpha: 0.28,
-      drift: -0.05,
-      phase: 2.2,
-    },
+  const runnerCount = Math.floor(
+    Math.min(82, Math.max(16, Math.min(w / 7, (w * h) / 2400))) * densityValue,
   );
+  const streakCount = Math.floor(Math.min(120, Math.max(24, Math.floor(w / 5))) * densityValue);
+  const lightCount = Math.min(40, Math.max(12, Math.floor(w / 21)));
 
-  // Blur each light once up front; a canvas blur filter every frame was the
-  // single most expensive call in this effect.
-  bokeh.forEach((light) => {
-    const pad = 26;
-    const size = Math.ceil((light.r + pad) * 2);
-    const center = size / 2;
-    const sprite = document.createElement("canvas");
-    sprite.width = sprite.height = size;
-    light.sprite = sprite;
-    const spriteCtx = sprite.getContext("2d");
-    if (!spriteCtx) return;
-    const spot = spriteCtx.createRadialGradient(center, center, 0, center, center, light.r);
-    spot.addColorStop(0, `hsla(${light.hue}, 72%, 72%, ${light.alpha})`);
-    spot.addColorStop(0.34, `hsla(${light.hue}, 68%, 56%, ${light.alpha * 0.32})`);
-    spot.addColorStop(1, "rgba(255,255,255,0)");
-    spriteCtx.filter = "blur(13px)";
-    spriteCtx.fillStyle = spot;
-    spriteCtx.arc(center, center, light.r, 0, TAU);
-    spriteCtx.fill();
-  });
+  const lights: Light[] = Array.from({ length: lightCount }, () => ({
+    x: Math.random() * w,
+    y: rand(h * 0.08, h * 0.72),
+    r: rand(short * 0.025, short * 0.13),
+    hue: Math.random() > 0.42 ? rand(28, 48) : rand(176, 214),
+    alpha: rand(0.12, 0.36),
+    drift: rand(-0.16, 0.16),
+    phase: Math.random() * TAU,
+  }));
+  lights.push(
+    { x: w * 0.27, y: h * 0.38, r: short * 0.18, hue: 42, alpha: 0.38, drift: 0.07, phase: 0.5 },
+    { x: w * 0.76, y: h * 0.23, r: short * 0.16, hue: 188, alpha: 0.28, drift: -0.05, phase: 2.2 },
+  );
+  const lightSprites = lights.map(createLightSprite);
+
+  const silhouettes: Silhouette[] = [];
   for (let x = -Math.random() * 32; x < w + 80; x += rand(24, 64)) {
     silhouettes.push({
       x,
@@ -172,10 +328,26 @@ const setupRain: CanvasSetup<RainOptions> = ({
     });
   }
 
+  const shapes = Array.from({ length: SHAPES_PER_KIND * 2 }, (_, i) =>
+    createDropShape(i < SHAPES_PER_KIND),
+  );
+  const beadSprite = createBeadSprite();
+  const streakSprite = createStrip([
+    [0, 0],
+    [0.52, 1],
+    [1, 0],
+  ]);
+  const trailSprite = createStrip([
+    [0, 0],
+    [0.62, 0.3],
+    [1, 1],
+  ]);
+  const overlay = createOverlay(w, h);
+
   const resetStreak = (streak = {} as Streak, randomY = true): Streak => {
+    streak.length = rand(h * 0.18, h * 0.62);
     streak.x = Math.random() * w;
     streak.y = randomY ? Math.random() * h : rand(-h * 0.35, 0);
-    streak.length = rand(h * 0.18, h * 0.62);
     streak.speed = rand(2.6, 7.2);
     streak.alpha = rand(0.04, 0.16);
     streak.width = rand(0.35, 1.15);
@@ -196,337 +368,133 @@ const setupRain: CanvasSetup<RainOptions> = ({
   };
 
   const resetRunner = (drop = {} as Runner, randomY = true): Runner => {
+    const shape = shapes[Math.floor(Math.random() * shapes.length)]!;
+    drop.shape = shape;
     drop.x = Math.random() * w;
     drop.y = randomY ? rand(-h * 0.08, h * 0.92) : rand(-h * 0.55, -18);
-    drop.round = Math.random() > 0.42;
-    drop.rx = drop.round ? rand(4.4, 13.5) : rand(3.2, 9.4);
-    drop.ry = drop.rx * (drop.round ? rand(1.05, 2.1) : rand(2.4, 4.8));
+    drop.rx = shape.round ? rand(4.4, 13.5) : rand(3.2, 9.4);
+    drop.ry = drop.rx * (shape.round ? rand(1.05, 2.1) : rand(2.4, 4.8));
     drop.speed = rand(0.05, 0.48) + drop.rx * 0.035;
-    drop.trail = drop.round ? rand(22, 90) : rand(58, 240);
+    drop.trail = shape.round ? rand(22, 90) : rand(58, 240);
     drop.phase = Math.random() * TAU;
     drop.alpha = rand(0.42, 0.86);
     drop.mass = rand(0.7, 1.8);
     drop.pause = Math.random() > 0.58 ? rand(12, 100) : 0;
     drop.refractX = rand(-10, 10);
     drop.refractY = rand(-12, 4);
-    drop.shoulder = rand(0.48, 1.08);
-    drop.belly = rand(0.78, 1.18);
-    drop.tail = drop.round ? rand(0.72, 0.98) : rand(0.9, 1.38);
-    drop.lean = rand(-0.46, 0.46);
-    drop.glint = rand(0.55, 1);
-    drop.topWidth = drop.round ? rand(0.42, 0.88) : rand(0.18, 0.46);
     return drop;
   };
 
-  // One pre-rendered bead (alpha 1, radius 16) scaled per bead is far cheaper
-  // than a fresh radial gradient for each of the ~900 beads every frame.
-  const beadSprite = document.createElement("canvas");
-  beadSprite.width = beadSprite.height = 32;
-  const spriteCtx = beadSprite.getContext("2d");
-  if (!spriteCtx) return undefined;
-  const spriteGlow = spriteCtx.createRadialGradient(11.5, 10.9, 0, 16, 16, 57.6);
-  spriteGlow.addColorStop(0, "rgba(255,255,255,1)");
-  spriteGlow.addColorStop(0.34, "rgba(205,225,232,.24)");
-  spriteGlow.addColorStop(0.58, "rgba(5,12,18,.18)");
-  spriteGlow.addColorStop(1, "rgba(255,255,255,0)");
-  spriteCtx.fillStyle = spriteGlow;
-  spriteCtx.arc(16, 16, 16, 0, TAU);
-  spriteCtx.fill();
+  const beads = Array.from({ length: beadCount }, () => resetBead());
+  const runners = Array.from({ length: runnerCount }, () => resetRunner());
+  const streaks = Array.from({ length: streakCount }, () => resetStreak());
 
-  for (let i = 0; i < beadCount; i += 1) beads.push(resetBead());
-  for (let i = 0; i < runnerCount; i += 1) runners.push(resetRunner());
-  for (let i = 0; i < streakCount; i += 1) streaks.push(resetStreak());
+  const { canvas: backdrop, ctx: backdropCtx } = createSurface(w, h);
+  const sky = backdropCtx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, "#172938");
+  sky.addColorStop(0.36, "#243d4b");
+  sky.addColorStop(0.68, "#14212c");
+  sky.addColorStop(1, "#05090f");
+  const lowFog = backdropCtx.createLinearGradient(0, h * 0.45, 0, h);
+  lowFog.addColorStop(0, "rgba(120, 153, 160, 0.02)");
+  lowFog.addColorStop(0.38, "rgba(38, 57, 65, 0.28)");
+  lowFog.addColorStop(1, "rgba(0, 0, 0, 0.62)");
+
+  // The refraction fills each drop's outline with this pattern instead of clipping an
+  // image to it; an anti-aliased clip per drop is far slower.
+  let refraction: CanvasPattern | null = null;
+  const refractionMatrix = new DOMMatrix();
+  let paintedCity = false;
 
   const paintBackdrop = () => {
     const time = tick * 0.006;
-    const base = backdropCtx.createLinearGradient(0, 0, 0, h);
-    base.addColorStop(0, "#172938");
-    base.addColorStop(0.36, "#243d4b");
-    base.addColorStop(0.68, "#14212c");
-    base.addColorStop(1, "#05090f");
-    backdropCtx.fillStyle = base;
+    paintedCity = options().showCity;
+    backdropCtx.fillStyle = sky;
     backdropCtx.fillRect(0, 0, w, h);
-    bokeh.forEach((light) => {
+    lights.forEach((light, i) => {
       const x = light.x + Math.sin(time + light.phase) * light.drift * 28;
       const y = light.y + Math.cos(time * 0.7 + light.phase) * light.drift * 16;
-      if (!light.sprite) return;
-      const half = light.sprite.width / 2;
-      backdropCtx.drawImage(light.sprite, x - half, y - half);
+      const reach = light.r + 20;
+      backdropCtx.drawImage(lightSprites[i]!, x - reach, y - reach, reach * 2, reach * 2);
     });
 
-    if (options().showCity) {
-      silhouettes.forEach((shape) => {
+    if (paintedCity) {
+      for (const shape of silhouettes) {
         backdropCtx.fillStyle = `rgba(3, 8, 12, ${shape.alpha})`;
         backdropCtx.fillRect(shape.x, shape.top, shape.width, h - shape.top);
-      });
+      }
     }
 
-    const lowFog = backdropCtx.createLinearGradient(0, h * 0.45, 0, h);
-    lowFog.addColorStop(0, "rgba(120, 153, 160, 0.02)");
-    lowFog.addColorStop(0.38, "rgba(38, 57, 65, 0.28)");
-    lowFog.addColorStop(1, "rgba(0, 0, 0, 0.62)");
     backdropCtx.fillStyle = lowFog;
     backdropCtx.fillRect(0, h * 0.42, w, h * 0.58);
+    // Haze on the pane.
+    backdropCtx.fillStyle = "rgba(216, 232, 238, 0.055)";
+    backdropCtx.fillRect(0, 0, w, h);
+    refraction = ctx.createPattern(backdrop, "repeat");
   };
 
-  const drawDropPath = (targetCtx: CanvasRenderingContext2D, drop: Runner, grow = 1) => {
-    const rx = drop.rx * grow;
-    const ry = drop.ry * grow;
-    const lean = (drop.lean + Math.sin(drop.phase) * 0.08) * rx;
-    if (drop.round) {
-      targetCtx.beginPath();
-      targetCtx.moveTo(drop.x - rx * 0.42 + lean * 0.18, drop.y - ry * 0.78);
-      targetCtx.bezierCurveTo(
-        drop.x - rx * 0.08 + lean * 0.82,
-        drop.y - ry * 1.02,
-        drop.x + rx * 0.62 + lean * 0.58,
-        drop.y - ry * 0.86,
-        drop.x + rx * 0.88 + lean * 0.26,
-        drop.y - ry * 0.32,
-      );
-      targetCtx.bezierCurveTo(
-        drop.x + rx * 1.08,
-        drop.y + ry * 0.36,
-        drop.x + rx * 0.42,
-        drop.y + ry * 0.98,
-        drop.x - rx * 0.12,
-        drop.y + ry * 0.96,
-      );
-      targetCtx.bezierCurveTo(
-        drop.x - rx * 0.88,
-        drop.y + ry * 0.88,
-        drop.x - rx * 1,
-        drop.y - ry * 0.22,
-        drop.x - rx * 0.42 + lean * 0.18,
-        drop.y - ry * 0.78,
-      );
-      targetCtx.closePath();
-      return;
-    }
-
-    const shoulder = drop.shoulder * rx;
-    const belly = drop.belly * rx;
-    const tail = drop.tail * ry;
-    const cap = drop.topWidth * rx;
-    targetCtx.beginPath();
-    targetCtx.moveTo(drop.x - cap + lean * 0.22, drop.y - tail);
-    targetCtx.bezierCurveTo(
-      drop.x - cap * 0.35 + lean * 0.64,
-      drop.y - tail - ry * 0.1,
-      drop.x + cap * 0.85 + lean * 0.7,
-      drop.y - tail + ry * 0.02,
-      drop.x + cap + lean * 0.36,
-      drop.y - tail + ry * 0.18,
-    );
-    targetCtx.bezierCurveTo(
-      drop.x + shoulder + lean,
-      drop.y - ry * 0.38,
-      drop.x + belly * 0.92 + lean * 0.18,
-      drop.y + ry * 0.36,
-      drop.x + rx * 0.22,
-      drop.y + ry * 0.96,
-    );
-    targetCtx.bezierCurveTo(
-      drop.x - belly * 0.98,
-      drop.y + ry * 0.56,
-      drop.x - shoulder * 0.78 + lean * 0.22,
-      drop.y - ry * 0.48,
-      drop.x + lean * 0.32,
-      drop.y - tail,
-    );
-    targetCtx.closePath();
-  };
-
-  const drawRefractedBackdrop = (drop: Runner) => {
-    const dx = drop.x - drop.rx * 2.25;
-    const dy = drop.y - drop.ry * 1.42;
-    const dw = drop.rx * 4.5;
-    const dh = drop.ry * 2.95;
-    const sw = Math.max(1, dw * 0.52);
-    const sh = Math.max(1, dh * 0.54);
-    const sx = clamp(drop.x - sw / 2 + drop.refractX, 0, Math.max(1, w - sw));
-    const sy = clamp(drop.y - sh / 2 + drop.refractY, 0, Math.max(1, h - sh));
-    ctx.drawImage(backdrop, sx, sy, sw, sh, dx, dy, dw, dh);
-  };
-
-  const drawDropSurface = (drop: Runner) => {
-    const rx = drop.rx;
-    const ry = drop.ry;
-
-    // Soft contact shadow: two offset fills instead of shadowBlur, which
-    // halved the frame rate with ~80 drops on screen.
-    ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.08 * drop.alpha})`;
-    ctx.translate(rx * 0.22, ry * 0.15);
-    drawDropPath(ctx, drop, 1.22);
-    ctx.fill();
-    drawDropPath(ctx, drop, 1.08);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    drawDropPath(ctx, drop);
-    ctx.clip();
-    ctx.globalAlpha = 0.96;
-    drawRefractedBackdrop(drop);
-    ctx.globalAlpha = 1;
-
-    const body = ctx.createRadialGradient(
-      drop.x - rx * 0.42,
-      drop.y - ry * 0.48,
-      0,
-      drop.x + rx * 0.08,
-      drop.y + ry * 0.08,
-      ry * 1.18,
-    );
-    body.addColorStop(0, `rgba(255,255,255,${0.24 * drop.alpha})`);
-    body.addColorStop(0.16, `rgba(241,249,255,${0.1 * drop.alpha})`);
-    body.addColorStop(0.58, `rgba(0, 8, 13, ${0.02 * drop.alpha})`);
-    body.addColorStop(1, `rgba(0, 0, 0, ${0.24 * drop.alpha})`);
-    ctx.fillStyle = body;
-    ctx.fillRect(drop.x - rx * 2.1, drop.y - ry * 1.4, rx * 4.2, ry * 2.8);
-
-    const rim = ctx.createLinearGradient(drop.x - rx * 1.1, drop.y, drop.x + rx * 1.1, drop.y);
-    rim.addColorStop(0, `rgba(255,255,255,${0.22 * drop.alpha})`);
-    rim.addColorStop(0.38, "rgba(255,255,255,0)");
-    rim.addColorStop(0.72, "rgba(255,255,255,0)");
-    rim.addColorStop(1, `rgba(5,10,14,${0.24 * drop.alpha})`);
-    ctx.fillStyle = rim;
-    ctx.fillRect(drop.x - rx * 1.2, drop.y - ry * 1.2, rx * 2.4, ry * 2.4);
-    ctx.restore();
-
-    ctx.strokeStyle = `rgba(238, 249, 255, ${0.5 * drop.alpha})`;
-    ctx.lineWidth = Math.max(0.65, rx * 0.1);
-    drawDropPath(ctx, drop);
-    ctx.stroke();
-
-    ctx.strokeStyle = `rgba(0, 6, 10, ${0.2 * drop.alpha})`;
-    ctx.lineWidth = Math.max(0.55, rx * 0.08);
-    drawDropPath(ctx, drop, 0.82);
-    ctx.stroke();
-
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = `rgba(255,255,255,${0.5 * drop.alpha * drop.glint})`;
-    ctx.lineWidth = Math.max(0.75, rx * 0.13);
-    ctx.beginPath();
-    ctx.moveTo(drop.x - rx * 0.48, drop.y - ry * 0.58);
-    ctx.bezierCurveTo(
-      drop.x - rx * 0.82,
-      drop.y - ry * 0.18,
-      drop.x - rx * 0.62,
-      drop.y + ry * 0.36,
-      drop.x - rx * 0.26,
-      drop.y + ry * 0.54,
-    );
-    ctx.stroke();
-
-    ctx.fillStyle = `rgba(255,255,255,${0.72 * drop.alpha * drop.glint})`;
-    ctx.beginPath();
-    ctx.ellipse(
-      drop.x - rx * 0.28,
-      drop.y - ry * 0.5,
-      Math.max(0.9, rx * 0.18),
-      Math.max(1.1, ry * 0.08),
-      -0.52,
-      0,
-      TAU,
-    );
-    ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
-  };
-
+  const pulse = { x: w / 2, y: h / 2, life: 0 };
   const onPointer = (event: PointerEvent) => {
     if (!options().interactive) return;
-    pointerPulse = { ...pointerPosition(event, canvas), life: 1 };
+    Object.assign(pulse, pointer(event), { life: 1 });
   };
   const events = new AbortController();
   canvas.addEventListener("pointerdown", onPointer, { signal: events.signal });
   canvas.addEventListener("pointermove", onPointer, { signal: events.signal });
 
-  let lastShowCity = options().showCity;
-  const anim = () => {
-    const speedValue = options().speed;
-    tick += speedValue;
-    // Repaint the backdrop right away when showCity flips instead of up to 6 frames later.
-    if (lastShowCity !== options().showCity) {
-      lastShowCity = options().showCity;
-      paintBackdrop();
+  const step = () => {
+    const speed = options().speed;
+    const pushing = pulse.life > 0.01;
+    tick += speed;
+
+    for (const streak of streaks) {
+      streak.y += streak.speed * speed;
+      streak.x += streak.sway * 0.018 * speed;
+      if (streak.y - streak.length > h) resetStreak(streak, false);
     }
 
-    ctx.globalCompositeOperation = "source-over";
-    // The blurred backdrop drifts well under a pixel per frame, so repainting
-    // it every few frames is invisible and skips the costliest draw call.
-    frameCount += 1;
-    if (frameCount % 6 === 1) paintBackdrop();
-    ctx.drawImage(backdrop, 0, 0);
-
-    ctx.fillStyle = "rgba(216, 232, 238, 0.055)";
-    ctx.fillRect(0, 0, w, h);
-
-    streaks.forEach((streak) => {
-      streak.y += streak.speed * speedValue;
-      streak.x += streak.sway * 0.018 * speedValue;
-      if (streak.y - streak.length > h) resetStreak(streak, false);
-
-      const rain = ctx.createLinearGradient(streak.x, streak.y - streak.length, streak.x, streak.y);
-      rain.addColorStop(0, "rgba(230,245,255,0)");
-      rain.addColorStop(0.52, `rgba(230,245,255,${streak.alpha})`);
-      rain.addColorStop(1, "rgba(230,245,255,0)");
-      ctx.strokeStyle = rain;
-      ctx.lineWidth = streak.width;
-      ctx.beginPath();
-      ctx.moveTo(streak.x, streak.y - streak.length);
-      ctx.lineTo(streak.x + streak.sway, streak.y);
-      ctx.stroke();
-    });
-
-    beads.forEach((bead) => {
+    for (const bead of beads) {
       bead.life -= 1;
-      bead.wobble += 0.018 * speedValue;
-      bead.y += bead.vy * speedValue;
-      bead.x += Math.sin(bead.wobble) * 0.015 * speedValue;
+      bead.wobble += 0.018 * speed;
+      bead.y += bead.vy * speed;
+      bead.x += Math.sin(bead.wobble) * 0.015 * speed;
 
-      const dx = bead.x - pointerPulse.x;
-      const dy = bead.y - pointerPulse.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (pointerPulse.life > 0 && d < 120) {
-        bead.x += (dx / Math.max(1, d)) * pointerPulse.life * 1.4;
-        bead.y += (dy / Math.max(1, d)) * pointerPulse.life * 0.8;
+      if (pushing) {
+        const dx = bead.x - pulse.x;
+        const dy = bead.y - pulse.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 120) {
+          bead.x += (dx / Math.max(1, d)) * pulse.life * 1.4;
+          bead.y += (dy / Math.max(1, d)) * pulse.life * 0.8;
+        }
       }
 
       if (bead.life <= 0 || bead.y > h + 8) resetBead(bead, false);
+    }
 
-      ctx.globalAlpha = bead.alpha;
-      ctx.drawImage(
-        beadSprite,
-        bead.x - bead.r,
-        bead.y - bead.r * bead.squash,
-        bead.r * 2,
-        bead.r * 2 * bead.squash,
-      );
-    });
-    ctx.globalAlpha = 1;
-
-    runners.forEach((drop) => {
-      drop.phase += 0.012 * speedValue;
+    for (const drop of runners) {
+      drop.phase += 0.012 * speed;
       if (drop.pause > 0) {
-        drop.pause -= speedValue;
-        drop.y += drop.speed * 0.14 * speedValue;
+        drop.pause -= speed;
+        drop.y += drop.speed * 0.14 * speed;
       } else {
-        drop.y += drop.speed * speedValue;
+        drop.y += drop.speed * speed;
         if (Math.random() < 0.006) drop.pause = rand(8, 46);
-        if (drop.ry > drop.rx * 2.8) drop.speed += 0.006 * speedValue;
+        if (drop.ry > drop.rx * 2.8) drop.speed += 0.006 * speed;
       }
-      drop.x += Math.sin(drop.phase) * 0.06 * drop.mass * speedValue;
+      drop.x += Math.sin(drop.phase) * 0.06 * drop.mass * speed;
 
-      const dx = drop.x - pointerPulse.x;
-      const dy = drop.y - pointerPulse.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (pointerPulse.life > 0 && d < 132) {
-        drop.x += (dx / Math.max(1, d)) * pointerPulse.life * 2.4;
-        drop.speed += pointerPulse.life * 0.016;
+      if (pushing) {
+        const dx = drop.x - pulse.x;
+        const dy = drop.y - pulse.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 132) {
+          drop.x += (dx / Math.max(1, d)) * pulse.life * 2.4;
+          drop.speed += pulse.life * 0.016;
+        }
       }
 
+      // Drops swallow the beads they roll over and grow a little.
       for (let i = 0; i < beads.length; i += 13) {
         const bead = beads[i]!;
         if (
@@ -540,58 +508,100 @@ const setupRain: CanvasSetup<RainOptions> = ({
       }
 
       if (drop.y - drop.trail > h + drop.ry) resetRunner(drop, false);
+    }
 
-      const trail = ctx.createLinearGradient(
-        drop.x,
-        drop.y - drop.trail,
-        drop.x,
-        drop.y + drop.ry * 0.8,
-      );
-      trail.addColorStop(0, "rgba(240,250,255,0)");
-      trail.addColorStop(0.62, `rgba(235,247,255,${drop.alpha * 0.075})`);
-      trail.addColorStop(1, `rgba(235,247,255,${drop.alpha * 0.25})`);
-      ctx.strokeStyle = trail;
-      ctx.lineWidth = Math.max(0.8, drop.rx * 0.26);
-      ctx.beginPath();
-      ctx.moveTo(drop.x, drop.y - drop.trail);
-      ctx.bezierCurveTo(
-        drop.x + Math.sin(drop.phase) * drop.rx,
-        drop.y - drop.trail * 0.56,
-        drop.x - Math.cos(drop.phase) * drop.rx * 0.45,
-        drop.y - drop.trail * 0.18,
-        drop.x,
-        drop.y - drop.ry * 0.2,
-      );
-      ctx.stroke();
-
-      drawDropSurface(drop);
-    });
-
-    const shine = ctx.createLinearGradient(0, 0, w, h);
-    shine.addColorStop(0, "rgba(255,255,255,0.085)");
-    shine.addColorStop(0.22, "rgba(255,255,255,0.02)");
-    shine.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = shine;
-    ctx.fillRect(0, 0, w, h);
-
-    const vignette = ctx.createRadialGradient(
-      w * 0.5,
-      h * 0.44,
-      0,
-      w * 0.5,
-      h * 0.44,
-      Math.max(w, h) * 0.72,
-    );
-    vignette.addColorStop(0, "rgba(0,0,0,0)");
-    vignette.addColorStop(1, "rgba(0,0,0,0.28)");
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, w, h);
-
-    pointerPulse.life *= 0.94 ** Math.max(0.2, speedValue);
-    ctx.globalCompositeOperation = "source-over";
+    pulse.life *= 0.94 ** Math.max(0.2, speed);
   };
 
-  const stop = loop(anim, { nativeSpeed: true });
+  const drawRunner = (drop: Runner) => {
+    const { rx, ry, shape } = drop;
+    const top = drop.y - drop.trail;
+    const trailHeight = drop.trail - ry * 0.2;
+
+    if (trailHeight > 0) {
+      const trailWidth = Math.max(0.8, rx * 0.26);
+      ctx.save();
+      // A slight shear stands in for the wiggle of the water track.
+      ctx.transform(1, 0, (-Math.sin(drop.phase) * rx * 0.5) / trailHeight, 1, drop.x, drop.y);
+      ctx.globalAlpha = drop.alpha * 0.25;
+      ctx.drawImage(trailSprite, -trailWidth / 2, top - drop.y, trailWidth, trailHeight);
+      ctx.restore();
+    }
+
+    if (drop.y + ry * SPRITE_EXTENT < 0 || drop.y - ry * SPRITE_EXTENT > h) return;
+
+    ctx.save();
+    ctx.translate(drop.x, drop.y);
+    ctx.rotate(Math.sin(drop.phase) * 0.05);
+    if (refraction) {
+      // Glass magnifies what is behind it about two times, slightly off-centre.
+      const zoom = 1.9;
+      // Stay on the backdrop: past its edge the pattern would wrap to the other side.
+      const reachX = Math.min(w / 2, rx);
+      const reachY = Math.min(h / 2, ry);
+      const x = clamp(drop.x + drop.refractX, reachX, w - reachX);
+      const y = clamp(drop.y + drop.refractY, reachY, h - reachY);
+      refractionMatrix.a = zoom / rx;
+      refractionMatrix.d = zoom / ry;
+      refractionMatrix.e = (-x * zoom) / rx;
+      refractionMatrix.f = (-y * zoom) / ry;
+      refraction.setTransform(refractionMatrix);
+      ctx.save();
+      ctx.scale(rx, ry);
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = refraction;
+      ctx.fill(shape.outline);
+      ctx.restore();
+    }
+    ctx.globalAlpha = drop.alpha;
+    ctx.drawImage(
+      shape.sprite,
+      -rx * SPRITE_EXTENT,
+      -ry * SPRITE_EXTENT,
+      rx * SPRITE_EXTENT * 2,
+      ry * SPRITE_EXTENT * 2,
+    );
+    ctx.restore();
+  };
+
+  const render = () => {
+    // The backdrop drifts well under a pixel per frame, so repainting it every few
+    // frames is invisible and skips the costliest draw call. A showCity flip is immediate.
+    if (frameCount % BACKDROP_EVERY === 0 || paintedCity !== options().showCity) paintBackdrop();
+    frameCount += 1;
+
+    ctx.globalAlpha = 1;
+    ctx.drawImage(backdrop, 0, 0, w, h);
+
+    for (const streak of streaks) {
+      ctx.globalAlpha = streak.alpha;
+      ctx.drawImage(
+        streakSprite,
+        streak.x - streak.width / 2,
+        streak.y - streak.length,
+        streak.width,
+        streak.length,
+      );
+    }
+
+    for (const bead of beads) {
+      ctx.globalAlpha = bead.alpha;
+      ctx.drawImage(
+        beadSprite,
+        bead.x - bead.r,
+        bead.y - bead.r * bead.squash,
+        bead.r * 2,
+        bead.r * 2 * bead.squash,
+      );
+    }
+
+    runners.forEach(drawRunner);
+
+    ctx.globalAlpha = 1;
+    ctx.drawImage(overlay, 0, 0, w, h);
+  };
+
+  const stop = loop(step, { nativeSpeed: true, render });
   return () => {
     stop();
     events.abort();
@@ -610,6 +620,7 @@ export function RainScreen({
   return (
     <CanvasHost
       {...rest}
+      speed={speed}
       setup={setupRain}
       resetKey={String(densityValue)}
       options={{
@@ -618,6 +629,7 @@ export function RainScreen({
         interactive: Boolean(interactive),
         showCity: Boolean(showCity),
       }}
+      followsPointer={Boolean(interactive)}
       defaultHeight={360}
       surfaceClassName="mxac-rain-screen"
       label="Rain on glass animation"

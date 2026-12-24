@@ -2,7 +2,7 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
-import { TAU } from "../core/utils";
+import { clamp, TAU } from "../core/utils";
 
 export type RainbowTransferProps = CanvasEffectProps;
 
@@ -21,6 +21,8 @@ interface Cloud {
   maxTick: number;
 }
 
+const PUFF_SIZE = 64;
+
 const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, density }) => {
   // The scene is a square panel that fits the shorter side, so it stays whole
   // in portrait and landscape boxes alike.
@@ -38,20 +40,30 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
 
   ctx.lineWidth = Math.max(1.4, s / 250);
 
-  const roundedPanel = () => {
-    const radius = s * 0.19;
-    ctx.beginPath();
-    ctx.moveTo(ox + radius, oy);
-    ctx.lineTo(ox + s - radius, oy);
-    ctx.quadraticCurveTo(ox + s, oy, ox + s, oy + radius);
-    ctx.lineTo(ox + s, oy + s - radius);
-    ctx.quadraticCurveTo(ox + s, oy + s, ox + s - radius, oy + s);
-    ctx.lineTo(ox + radius, oy + s);
-    ctx.quadraticCurveTo(ox, oy + s, ox, oy + s - radius);
-    ctx.lineTo(ox, oy + radius);
-    ctx.quadraticCurveTo(ox, oy, ox + radius, oy);
-    ctx.closePath();
-  };
+  const radius = s * 0.19;
+  const panel = new Path2D();
+  panel.moveTo(ox + radius, oy);
+  panel.lineTo(ox + s - radius, oy);
+  panel.quadraticCurveTo(ox + s, oy, ox + s, oy + radius);
+  panel.lineTo(ox + s, oy + s - radius);
+  panel.quadraticCurveTo(ox + s, oy + s, ox + s - radius, oy + s);
+  panel.lineTo(ox + radius, oy + s);
+  panel.quadraticCurveTo(ox, oy + s, ox, oy + s - radius);
+  panel.lineTo(ox, oy + radius);
+  panel.quadraticCurveTo(ox, oy, ox + radius, oy);
+  panel.closePath();
+
+  // One puff scaled per cloud instead of a radial gradient per cloud per frame.
+  const puff = document.createElement("canvas");
+  puff.width = puff.height = PUFF_SIZE;
+  const puffCtx = puff.getContext("2d");
+  if (!puffCtx) return undefined;
+  const half = PUFF_SIZE / 2;
+  const puffFill = puffCtx.createRadialGradient(half, half, 0, half, half, half);
+  puffFill.addColorStop(0, "rgba(255,255,255,1)");
+  puffFill.addColorStop(1, "rgba(255,255,255,0)");
+  puffCtx.fillStyle = puffFill;
+  puffCtx.fillRect(0, 0, PUFF_SIZE, PUFF_SIZE);
 
   const paintShell = () => {
     ctx.globalCompositeOperation = "source-over";
@@ -60,9 +72,8 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,.72)";
     ctx.shadowBlur = Math.max(8, s * 0.035);
-    roundedPanel();
     ctx.fillStyle = "#333";
-    ctx.fill();
+    ctx.fill(panel);
     ctx.restore();
   };
 
@@ -76,10 +87,12 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
   };
 
   const resetCloud = (cloud: Cloud): Cloud => {
+    cloud.maxRadius = s * 0.06 + s * 0.02 * Math.random();
     cloud.x = Math.random() < 0.5 ? cloudCx1 : cloudCx2;
     cloud.x += Math.random() * s * 0.1 * (Math.random() < 0.5 ? 1 : -1);
+    // Keep the whole puff on the panel: nothing fades out what lands beside it.
+    cloud.x = clamp(cloud.x, cloud.maxRadius, s - cloud.maxRadius);
     cloud.y = cy + Math.random() * s * 0.02 * (Math.random() < 0.5 ? 1 : -1);
-    cloud.maxRadius = s * 0.06 + s * 0.02 * Math.random();
     cloud.tick = 0;
     cloud.maxTick = (40 + 10 * Math.random()) | 0;
     return cloud;
@@ -87,12 +100,10 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
 
   const drawFrame = () => {
     ctx.fillStyle = "rgba(0,0,0,.04)";
-    roundedPanel();
-    ctx.fill();
+    ctx.fill(panel);
 
+    // No clip needed: arcs end well inside the panel and clouds are kept on it.
     ctx.save();
-    roundedPanel();
-    ctx.clip();
     ctx.translate(ox, oy);
 
     if (arcs.length < maxArcs && Math.random() < 0.5) {
@@ -114,22 +125,8 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
 
     clouds.forEach((cloud) => {
       cloud.tick += 1;
-      const radius =
-        cloud.maxRadius * (Math.cos((cloud.tick / cloud.maxTick) * TAU - Math.PI) / 2 + 0.5);
-      const gradient = ctx.createRadialGradient(
-        cloud.x,
-        cloud.y,
-        0,
-        cloud.x,
-        cloud.y,
-        Math.max(0.01, radius),
-      );
-      gradient.addColorStop(0, "rgba(255,255,255,1)");
-      gradient.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.arc(cloud.x, cloud.y, Math.max(0, radius), 0, TAU);
-      ctx.fill();
+      const size = cloud.maxRadius * (Math.cos((cloud.tick / cloud.maxTick) * TAU - Math.PI) + 1);
+      ctx.drawImage(puff, cloud.x - size / 2, cloud.y - size / 2, size, size);
       if (cloud.tick > cloud.maxTick) resetCloud(cloud);
     });
 
@@ -137,8 +134,7 @@ const setupTransfer: CanvasSetup<null> = ({ loop, ctx, width: w, height: h, dens
   };
 
   paintShell();
-  for (let i = 0; i < 120; i += 1) drawFrame();
-  return loop(drawFrame);
+  return loop(drawFrame, { warmup: 120 });
 };
 
 /** Rainbow arcs travelling between two clouds inside a rounded panel. */

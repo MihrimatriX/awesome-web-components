@@ -80,12 +80,24 @@ function tick() {
   timer = setTimeout(tick, 1000 - (now % 1000) + 5);
 }
 
+// Nobody reads a clock in a hidden tab: stop there and catch up on return.
+function onVisibilityChange() {
+  clearTimeout(timer);
+  if (!document.hidden) tick();
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  if (listeners.size === 1) tick();
+  if (listeners.size === 1) {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    tick();
+  }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) clearTimeout(timer);
+    if (listeners.size === 0) {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      clearTimeout(timer);
+    }
   };
 }
 

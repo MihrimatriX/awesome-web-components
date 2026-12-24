@@ -2,10 +2,10 @@
 
 import { CanvasHost, type CanvasSetup } from "../core/CanvasHost";
 import type { CanvasEffectProps } from "../core/types";
-import { TAU, toNumber } from "../core/utils";
+import { rand, TAU, toNumber } from "../core/utils";
 
 export interface StarfieldProps extends CanvasEffectProps {
-  /** Star count multiplier (0.2–3). The base count already follows the box width. Rebuilds the scene when changed. @default 1 */
+  /** Star count multiplier (0.2–3). The base count already follows the box area. Rebuilds the scene when changed. @default 1 */
   density?: number;
 }
 
@@ -14,8 +14,6 @@ interface StarfieldOptions {
 }
 
 interface Star {
-  x: number;
-  y: number;
   offset: number;
   orbit: number;
   radius: number;
@@ -30,36 +28,43 @@ const setupStarfield: CanvasSetup<StarfieldOptions> = ({
   options,
 }) => {
   let frameCount = 0;
-  const base = Math.min(1000, Math.max(180, Math.floor(w)));
-  const count = Math.round(base * options().density * Math.max(0.6, budget));
   const originX = w / 2;
   const originY = h / 2;
+  // Orbits are twice as wide as they are tall. This is the one that reaches the corners;
+  // anything beyond it would never be on screen.
+  const farthestOrbit = Math.hypot(w / 4, h / 2);
+  const base = Math.min(1000, 110 + (w * h) / 2000);
+  const count = Math.round(base * options().density * Math.max(0.6, budget));
 
   const stars: Star[] = Array.from({ length: count }, () => ({
-    x: 0,
-    y: 0,
     offset: Math.random() * 360,
-    orbit: (Math.random() + 0.01) * Math.max(w, h),
-    radius: Math.random() * 1.45,
+    orbit: (Math.random() + 0.01) * farthestOrbit,
+    radius: rand(0.2, 1.45),
   }));
 
-  return loop(() => {
-    frameCount += 1;
-    ctx.fillStyle = "#181818";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(240,240,240,0.9)";
+  return loop(
+    () => {
+      frameCount += 1;
+    },
+    {
+      render: () => {
+        ctx.fillStyle = "#181818";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(240,240,240,0.9)";
 
-    for (const star of stars) {
-      const rad = (frameCount * (1 / (star.orbit * 2 + star.offset)) + star.offset) % TAU;
-      star.x = originX + Math.cos(rad) * (star.orbit * 2);
-      star.y = originY + Math.sin(rad) * star.orbit;
+        for (const { offset, orbit, radius } of stars) {
+          const rad = frameCount / (orbit * 2 + offset) + offset;
+          const x = originX + Math.cos(rad) * orbit * 2;
+          const y = originY + Math.sin(rad) * orbit;
+          if (x < -2 || x > w + 2 || y < -2 || y > h + 2) continue;
 
-      if (star.radius < 0.14) continue;
-      ctx.beginPath();
-      ctx.arc(star.x, star.y, star.radius, 0, TAU);
-      ctx.fill();
-    }
-  });
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, TAU);
+          ctx.fill();
+        }
+      },
+    },
+  );
 };
 
 /** A slowly orbiting field of stars. */

@@ -62,11 +62,13 @@ const setupComets: CanvasSetup<CometOptions> = ({
   width: w,
   height: h,
   density,
+  scale,
   options,
+  still,
 }) => {
   let tick = 0;
   let explosions = 0;
-  const hitLine = Math.max(60, h - 30);
+  const hitLine = Math.max(h * 0.6, h - 30 * scale);
   const meteors: Meteor[] = [];
   let holes: Hole[] = [];
   const maxMeteors = () => Math.max(3, Math.round(options().comets * density));
@@ -74,9 +76,12 @@ const setupComets: CanvasSetup<CometOptions> = ({
   const resetAsh = (ash: Ash, meteor: Meteor): Ash => {
     ash.x = meteor.x + Math.random() * meteor.size * 2 - meteor.size;
     ash.y = meteor.y + Math.random() * meteor.size * 2 - meteor.size;
-    ash.size =
-      ((OPTS.ashBaseSizeMultiplier + Math.random() * OPTS.ashAddedSizeMultiplier) * meteor.size) |
-      0;
+    ash.size = Math.max(
+      1,
+      Math.floor(
+        (OPTS.ashBaseSizeMultiplier + Math.random() * OPTS.ashAddedSizeMultiplier) * meteor.size,
+      ),
+    );
     ash.life = ash.size * OPTS.ashLifeMultiplier;
     return ash;
   };
@@ -85,7 +90,7 @@ const setupComets: CanvasSetup<CometOptions> = ({
     meteor.x = Math.random() * w;
     meteor.vx = OPTS.meteorBaseVelX + Math.random() * OPTS.meteorAddedVelX;
     meteor.vy = OPTS.meteorBaseVelY + Math.random() * OPTS.meteorAddedVelY;
-    meteor.size = (OPTS.meteorBaseSize + Math.random() * OPTS.meteorAddedSize) | 0;
+    meteor.size = (OPTS.meteorBaseSize + Math.random() * OPTS.meteorAddedSize) * scale;
     meteor.y = -meteor.size;
     meteor.ashes = [];
     return meteor;
@@ -105,7 +110,8 @@ const setupComets: CanvasSetup<CometOptions> = ({
       if (ash.life <= 0) resetAsh(ash, meteor);
     });
 
-    if (meteor.x > w + meteor.size) resetMeteor(meteor);
+    // Comets that drift out sideways must not shake the screen from off stage.
+    if (meteor.x > w + meteor.size || meteor.x < -meteor.size) resetMeteor(meteor);
     if (meteor.y > hitLine) {
       explosions += 1;
       holes.push({
@@ -156,7 +162,7 @@ const setupComets: CanvasSetup<CometOptions> = ({
   ctx.fillStyle = "#151515";
   ctx.fillRect(0, 0, w, h);
 
-  return loop(() => {
+  const step = () => {
     tick = (tick + 0.6) % 360;
     explosions = Math.max(0, explosions - 1 / OPTS.hitCoolDown);
 
@@ -194,7 +200,10 @@ const setupComets: CanvasSetup<CometOptions> = ({
       ctx.fill();
     });
     ctx.restore();
-  });
+  };
+
+  // A still frame needs enough drawn steps for the comets to have grown their tails.
+  return loop(step, { warmup: still ? 40 : 1 });
 };
 
 /** Glowing rainbow comets that streak down and splash on the ground. */
