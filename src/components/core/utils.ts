@@ -16,6 +16,21 @@ export function rand(min: number, max: number): number {
   return Math.random() * (max - min) + min;
 }
 
+/**
+ * Repeatable random numbers (0–1). Use it for anything random that is rendered as markup:
+ * `Math.random()` there gives the server and the browser different HTML.
+ */
+export function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -121,4 +136,17 @@ export function renderBudget(
   const density = clamp(area / (900 * 420), 0.35, 1);
   const dprCap = width < 640 ? 1.5 : 2;
   return { dpr: capPixels(Math.min(deviceRatio, dprCap), area, MAX_PIXELS_AUTO), density };
+}
+
+/** Dark or white, whichever reads better on a colour. */
+export function readableOn(color: string): string {
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(color.trim())?.[1];
+  // Named, rgb() and other colours are left to the browser: lightness snaps to 0 or 100.
+  if (!hex) return `lch(from ${color} calc((60 - l) * infinity) 0 0)`;
+  const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((at) => {
+    const channel = Number.parseInt(full.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.26 ? "#16130f" : "#ffffff";
 }
