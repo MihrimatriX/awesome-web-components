@@ -19,8 +19,10 @@ export const componentStyles = `
   text-size-adjust: 100%;
 }
 
-/* Set by EffectRoot while the component is scrolled away. */
-.mxac-root[data-mxac-offscreen] * {
+/* Set by EffectRoot while the component is scrolled away, paused or asked to hold still. */
+.mxac-root:is([data-mxac-offscreen], [data-mxac-stopped="true"]) *,
+.mxac-root:is([data-mxac-offscreen], [data-mxac-stopped="true"]) *::before,
+.mxac-root:is([data-mxac-offscreen], [data-mxac-stopped="true"]) *::after {
   animation-play-state: paused !important;
 }
 
@@ -33,10 +35,11 @@ export const componentStyles = `
   min-height: var(--mxac-min-height, 0px);
 }
 
+/* Not "inherit": Chrome then restyles every child of an animated element on every frame. */
 .mxac-root *,
 .mxac-root *::before,
 .mxac-root *::after {
-  box-sizing: inherit;
+  box-sizing: border-box;
 }
 
 .mxac-root :where(div, span, canvas, svg) {
@@ -853,12 +856,18 @@ export const componentStyles = `
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mxac-root[data-mxac-stopped]:not([data-mxac-motion="always"]) *,
+  .mxac-root[data-mxac-stopped]:not([data-mxac-motion="always"]) *::before,
+  .mxac-root[data-mxac-stopped]:not([data-mxac-motion="always"]) *::after {
+    transition-property: none !important;
+  }
+
   .mxac-root:not([data-mxac-motion="always"]) :is(.mxac-random-words-layer, .mxac-digital-colon, .mxac-flame, .mxac-spark) {
     animation: none !important;
   }
 
   .mxac-root:not([data-mxac-motion="always"]) :is(.mxac-slide-column, .mxac-slide-num, .mxac-digital-time, .mxac-seven-segment) {
-    transition-duration: 0.01ms !important;
+    transition-property: none !important;
   }
 }
 `;

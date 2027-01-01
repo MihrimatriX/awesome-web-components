@@ -6,6 +6,13 @@ import { componentStyles } from "./styles";
 import type { BaseProps } from "./types";
 import { COMPONENT_ROOT_CLASS, cssSize, cx } from "./utils";
 
+/** CSS owned by one component. Kept next to it, so unused components ship no styles. */
+export interface ComponentStyles {
+  /** Unique kebab-case name, used to add the stylesheet to the page only once. */
+  id: string;
+  css: string;
+}
+
 export interface EffectRootProps extends Omit<BaseProps, "paused" | "respectReducedMotion"> {
   /** Height used when the caller passes none. */
   defaultHeight: number;
@@ -15,6 +22,18 @@ export interface EffectRootProps extends Omit<BaseProps, "paused" | "respectRedu
   cssVars?: Record<string, string | number | undefined>;
   /** Set when reduced motion should be ignored, so the CSS fallback skips this root too. */
   motionAlways?: boolean;
+  /** The component's own stylesheet, on top of the shared one. Define it at module level. */
+  styles?: ComponentStyles;
+  /**
+   * Result of `useMotionPaused`. While true every CSS animation inside holds its frame.
+   * Passing it (true or false) also shortens transitions for reduced-motion users.
+   */
+  stopped?: boolean;
+  /**
+   * `"group"` for components with buttons, links or inputs inside: an `"img"` hides its
+   * children from assistive tech. A decorative group is inert as well. @default "img"
+   */
+  defaultRole?: "img" | "group";
   children?: ReactNode;
 }
 
@@ -36,6 +55,9 @@ export function EffectRoot({
   label,
   cssVars,
   motionAlways,
+  styles,
+  stopped,
+  defaultRole = "img",
   height,
   aspectRatio,
   fill,
@@ -70,8 +92,13 @@ export function EffectRoot({
   };
 
   const a11y = decorative
-    ? { role: "presentation", "aria-hidden": true }
-    : { role: role ?? "img", "aria-label": ariaLabel ?? label };
+    ? {
+        role: "presentation",
+        "aria-hidden": true,
+        // Nothing focusable may stay reachable inside an aria-hidden box.
+        inert: defaultRole === "group" ? true : undefined,
+      }
+    : { role: role ?? defaultRole, "aria-label": ariaLabel ?? label };
 
   return (
     <div
@@ -81,12 +108,18 @@ export function EffectRoot({
       className={cx(COMPONENT_ROOT_CLASS, className)}
       data-mxac-size={mode}
       data-mxac-motion={motionAlways ? "always" : undefined}
+      data-mxac-stopped={stopped}
       style={{ ...sizeStyle, ...cssVars, ...style } as CSSProperties}
     >
       {/* React hoists this into <head> once per document, during SSR too. */}
       <style href="mxac-styles" precedence="mxac">
         {componentStyles}
       </style>
+      {styles ? (
+        <style href={`mxac-${styles.id}`} precedence="mxac">
+          {styles.css}
+        </style>
+      ) : null}
       {children}
     </div>
   );

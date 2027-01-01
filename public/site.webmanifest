@@ -4,8 +4,8 @@
   "description": "Gömülebilir React görsel bileşenler. Canlı önizle, props oku, kodu kopyala.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f3f2ee",
-  "theme_color": "#141413",
+  "background_color": "#eceef2",
+  "theme_color": "#101216",
   "lang": "tr",
   "icons": [
     {

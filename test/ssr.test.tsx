@@ -8,14 +8,14 @@ const components = Object.entries(library).filter(
 ) as Array<[string, ComponentType<library.BaseProps>]>;
 
 describe("server rendering", () => {
-  it("exports all 18 components", () => {
-    expect(components).toHaveLength(18);
+  it("exports all 180 components", () => {
+    expect(components).toHaveLength(180);
   });
 
   it.each(components)("%s renders without touching the DOM", (_, Component) => {
     const html = renderToString(<Component />);
     expect(html).toContain('class="mxac-root"');
-    expect(html).toContain('role="img"');
+    expect(html).toMatch(/role="(img|group)"/);
   });
 
   it("hoists one stylesheet no matter how many components render", () => {
