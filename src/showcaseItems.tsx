@@ -1,4 +1,4 @@
-import { type ComponentType, lazy } from "react";
+import { lazy } from "react";
 import {
   Campfire,
   ColorRainLines,
@@ -17,6 +17,13 @@ import {
   SlideClock,
   Starfield,
 } from "./components";
+import {
+  CATEGORIES,
+  interactiveDoc,
+  type PropDoc,
+  range,
+  type ShowcaseItem,
+} from "./showcase/types";
 
 // Three.js is most of the demo's weight; load it only when a 3D scene is opened.
 const ChillLion = lazy(() =>
@@ -25,51 +32,6 @@ const ChillLion = lazy(() =>
 const RacingLines = lazy(() =>
   import("./components/three/RacingLines").then((m) => ({ default: m.RacingLines })),
 );
-
-export type PropValue = string | number | boolean | string[] | undefined;
-
-export type PropControl =
-  | { kind: "range"; min: number; max: number; step: number }
-  | { kind: "boolean" }
-  | { kind: "text" }
-  | { kind: "select"; options: string[] };
-
-export interface PropDoc {
-  name: string;
-  type: string;
-  /** Shown in the table. */
-  defaultLabel: string;
-  /** Used by the live controls when the preview has no value yet. */
-  defaultValue?: PropValue;
-  description: string;
-  control?: PropControl;
-}
-
-export type ShowcaseType = "Canvas" | "CSS" | "DOM" | "DOM + Canvas" | "SVG" | "Three.js";
-
-export interface ShowcaseItem {
-  slug: string;
-  title: string;
-  original: string;
-  exportName: string;
-  type: ShowcaseType;
-  description: string;
-  hint?: string;
-  // biome-ignore lint/suspicious/noExplicitAny: one generic preview renders every component
-  Component: ComponentType<any>;
-  /** Component-specific props (the shared ones come from the type). */
-  props: PropDoc[];
-  /** Values the preview starts with. */
-  preview?: Record<string, PropValue>;
-}
-
-const range = (min: number, max: number, step: number): PropControl => ({
-  kind: "range",
-  min,
-  max,
-  step,
-});
-const bool: PropControl = { kind: "boolean" };
 
 export const sizePropDocs: PropDoc[] = [
   {
@@ -134,7 +96,7 @@ export const pausedDoc: PropDoc = {
   defaultLabel: "false",
   defaultValue: false,
   description: "Animasyonu o karede dondurur. Ekran dışındayken zaten kendiliğinden durur.",
-  control: bool,
+  control: { kind: "boolean" },
 };
 
 export const motionPropDocs: PropDoc[] = [
@@ -159,15 +121,6 @@ export const motionPropDocs: PropDoc[] = [
   pausedDoc,
 ];
 
-const interactiveDoc = (description: string): PropDoc => ({
-  name: "interactive",
-  type: "boolean",
-  defaultLabel: "true",
-  defaultValue: true,
-  description,
-  control: bool,
-});
-
 const clockDocs: PropDoc[] = [
   {
     name: "value",
@@ -182,7 +135,7 @@ const clockDocs: PropDoc[] = [
     defaultLabel: "true",
     defaultValue: true,
     description: "24 saat / 12 saat biçimi.",
-    control: bool,
+    control: { kind: "boolean" },
   },
   {
     name: "showSeconds",
@@ -190,7 +143,7 @@ const clockDocs: PropDoc[] = [
     defaultLabel: "true",
     defaultValue: true,
     description: "Saniye hanelerini gösterir.",
-    control: bool,
+    control: { kind: "boolean" },
   },
   {
     name: "timeZone",
@@ -202,21 +155,22 @@ const clockDocs: PropDoc[] = [
   },
 ];
 
-/** Which shared groups a type of component accepts. */
+/** The shared motion props an item accepts. */
 export function sharedDocsFor(item: ShowcaseItem): PropDoc[] {
-  if (item.type === "Canvas" || item.type === "Three.js") return motionPropDocs;
-  if (item.slug === "slide-clock") return [];
-  if (item.slug === "campfire") return [motionPropDocs[0]!, pausedDoc];
-  return [pausedDoc];
+  const everything = item.type === "Canvas" || item.type === "Three.js";
+  const names: readonly string[] =
+    item.shared ?? (everything ? ["speed", "quality", "paused"] : ["paused"]);
+  return motionPropDocs.filter((doc) => names.includes(doc.name));
 }
 
-export const showcaseItems: ShowcaseItem[] = [
+const coreItems: ShowcaseItem[] = [
   {
     slug: "fireworks",
     title: "Fireworks",
     original: "Havai Fişek",
     exportName: "Fireworks",
     type: "Canvas",
+    category: "Arka plan",
     description:
       "Otomatik veya tıklamayla patlayan havai fişek. Parçacık sayısı, hız ve patlama boyutu canlı değişir.",
     hint: "Önizlemeye tıklayarak yeni bir patlama başlat.",
@@ -236,7 +190,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Tıklamadan da patlama başlatır.",
-        control: bool,
+        control: { kind: "boolean" },
       },
       {
         name: "burstSize",
@@ -256,6 +210,8 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Kamp Ateşi",
     exportName: "Campfire",
     type: "CSS",
+    category: "Çizim",
+    shared: ["speed", "paused"],
     description:
       "Saf CSS ile çizilmiş kamp ateşi. Canvas yok, bu yüzden sunucuda da render edilir.",
     Component: Campfire,
@@ -274,7 +230,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Uçuşan kıvılcımları gösterir.",
-        control: bool,
+        control: { kind: "boolean" },
       },
       {
         name: "logs",
@@ -282,7 +238,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Odun yığınını gösterir.",
-        control: bool,
+        control: { kind: "boolean" },
       },
     ],
     preview: { intensity: 1.08 },
@@ -293,6 +249,8 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Kapsamlı Döner Saat",
     exportName: "SlideClock",
     type: "DOM",
+    category: "Saat ve sayaç",
+    shared: [],
     description:
       "Rakam sütunlarının kayarak yerine oturduğu saat. Saat dilimi ve sabit değer alabilir.",
     Component: SlideClock,
@@ -304,6 +262,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "3D Dijital Saat",
     exportName: "DigitalClock3D",
     type: "DOM + Canvas",
+    category: "Saat ve sayaç",
     description:
       "İmlece doğru eğilen 3D yedi segmentli saat. Eğilme React state'i değil CSS değişkeni kullanır, fare hareketi yeniden render etmez.",
     hint: "Saatin üzerinde gezinerek perspektifi değiştir.",
@@ -317,7 +276,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Arkadaki ağ animasyonunu gösterir.",
-        control: bool,
+        control: { kind: "boolean" },
       },
     ],
   },
@@ -327,6 +286,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "LinesBeLining",
     exportName: "LinesBeLining",
     type: "Canvas",
+    category: "Arka plan",
     description: "Soldan sağa akan renkli yatay çizgiler.",
     Component: LinesBeLining,
     props: [
@@ -346,6 +306,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "ParticleAttraction",
     exportName: "ParticleAttraction",
     type: "Canvas",
+    category: "İmleç",
     description: "İmlece doğru çekilen renkli parçacıklar.",
     hint: "İmleci gezdirerek çekim noktasını taşı.",
     Component: ParticleAttraction,
@@ -367,6 +328,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RacingLines",
     exportName: "RacingLines",
     type: "Three.js",
+    category: "3D sahne",
     description:
       "Three.js ile üretilmiş 3D kutu tüneli. Satır ve sütun değişince sahne yeniden kurulur.",
     hint: "Sürükleyerek bakış açısını kaydır; basılı tutunca hızlanır.",
@@ -397,6 +359,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RainbowLinesOfStraightness",
     exportName: "RainbowLinesOfStraightness",
     type: "Canvas",
+    category: "Arka plan",
     description: "Merkezden düz ve çapraz açılarla dallanan gökkuşağı çizgileri.",
     Component: RainbowLinesOfStraightness,
     props: [
@@ -416,6 +379,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RainbowShinyComets",
     exportName: "RainbowShinyComets",
     type: "Canvas",
+    category: "Arka plan",
     description: "Parlayarak düşen ve yere çarpınca sarsıntı yapan kuyruklu yıldızlar.",
     Component: RainbowShinyComets,
     props: [
@@ -435,6 +399,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RainbowSimpleMotionParticles",
     exportName: "RainbowSimpleMotionParticles",
     type: "Canvas",
+    category: "Döngü",
     description: "Sekiz çizerek birbirini kovalayan gökkuşağı noktaları. İşlemciyi çok az yorar.",
     Component: RainbowSimpleMotionParticles,
     props: [
@@ -462,6 +427,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RainbowTransfer",
     exportName: "RainbowTransfer",
     type: "Canvas",
+    category: "Döngü",
     description:
       "İki bulut arasında akan gökkuşağı yayları. Panel kısa kenara sığar, dikey kutuda da bütün kalır.",
     Component: RainbowTransfer,
@@ -473,6 +439,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "SidenumChoserRainbowGrid",
     exportName: "RainbowGrid",
     type: "Canvas",
+    category: "Arka plan",
     description: "Dönen altıgen ızgarada dolaşan elektrikli gökkuşağı çizgileri.",
     Component: RainbowGrid,
     props: [
@@ -492,6 +459,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "RandomWords",
     exportName: "RandomWords",
     type: "SVG",
+    category: "Metin",
     description:
       "Kelimelerin sırayla patlayarak belirdiği SVG animasyonu. Kendi listenizi verebilirsiniz.",
     Component: RandomWords,
@@ -541,6 +509,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Renkli Akan Çizgiler",
     exportName: "ColorRainLines",
     type: "Canvas",
+    category: "Arka plan",
     description: "Yağmur gibi yukarıdan aşağıya akan renkli çizgiler.",
     Component: ColorRainLines,
     props: [
@@ -560,6 +529,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Starfield",
     exportName: "Starfield",
     type: "Canvas",
+    category: "Arka plan",
     description: "Yavaşça yörüngede dönen yıldız alanı.",
     Component: Starfield,
     props: [
@@ -579,6 +549,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Yağmur Ekranı",
     exportName: "RainScreen",
     type: "Canvas",
+    category: "Arka plan",
     description:
       "Cam yüzeyinde yağmur: boncuklar, kırılmalı akan damlalar ve isteğe bağlı şehir silüeti.",
     hint: "İmleci hareket ettirerek yakındaki damlaları it.",
@@ -598,7 +569,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Şehir silüetini gösterir. Anında açılıp kapanır.",
-        control: bool,
+        control: { kind: "boolean" },
       },
       interactiveDoc("İmleç yakındaki damlaları iter."),
     ],
@@ -610,6 +581,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "Yerçekimli Parçacıklar",
     exportName: "GravityParticles",
     type: "Canvas",
+    category: "İmleç",
     description: "Gezen çekim kuyularının savurduğu parçacıklar. İmleç kaynağı taşır.",
     hint: "İmleci gezdirerek kaynak noktasını değiştir.",
     Component: GravityParticles,
@@ -639,6 +611,7 @@ export const showcaseItems: ShowcaseItem[] = [
     original: "ChillTheLion",
     exportName: "ChillLion",
     type: "Three.js",
+    category: "3D sahne",
     description:
       "Three.js ile modellenmiş aslan ve vantilatör. Dar (telefon) kutularda kamera geri çekilir, sahne kırpılmaz.",
     hint: "İmleci gezdir; basılı tutarak vantilatörü çalıştır.",
@@ -650,7 +623,7 @@ export const showcaseItems: ShowcaseItem[] = [
         defaultLabel: "true",
         defaultValue: true,
         description: "Aslanın altındaki ipucunu gösterir.",
-        control: bool,
+        control: { kind: "boolean" },
       },
       {
         name: "instructions",
@@ -662,3 +635,13 @@ export const showcaseItems: ShowcaseItem[] = [
     ],
   },
 ];
+
+/** Every file in showcase/items describes one component; adding a file is enough to list it. */
+const itemModules = import.meta.glob<{ default: ShowcaseItem }>("./showcase/items/*.tsx", {
+  eager: true,
+});
+
+export const showcaseItems: ShowcaseItem[] = [
+  ...coreItems,
+  ...Object.values(itemModules).map((module) => module.default),
+].sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
