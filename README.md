@@ -500,3 +500,6 @@ Testler eksik kaydı ve eksik resmi yakalar.
 
 `main` dalına her push'ta demo sitesi GitHub Pages'e yüklenir
 (`.github/workflows/pages.yml`).
+
+Sıradaki işler [yol haritasında](docs/yol-haritasi.md), eklenebilecek bileşenler
+[bileşen fikirlerinde](docs/bilesen-fikirleri.md).
